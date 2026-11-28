@@ -6,8 +6,11 @@ export const LYRA_LOGIN_URL =
   'https://api-gateway.faculdadeesp.com.br/U2FsdGVkX18tJxVXlIIZptWAhw0ik7pOGx/b1OQG8SGT8oun6VP/MYl5CMxQjrGK';
 export const LYRA_CRYPTO_SECRET = process.env.LYRA_CRYPTO_SECRET || '9pYz4paxNPln9nuMC2tEG596';
 export const LYRA_COMPANY = process.env.LYRA_COMPANY || 'iteq';
-export const LYRA_DEFAULT_CANCEL_REASON =
-  'Aluno não preencheu o formulário dentro das 96hr, será necessário abrir outra solicitação para seguir com o processo.';
+export const LYRA_DEFAULT_CANCEL_REASON = [
+  'Solicitação cancelada devido inatividade.',
+  'O processo seguiu para a emissão no formato digital.',
+  'Para emissão no formato impresso, realizar nova solicitação e efetuar o pagamento correspondente à mesma.'
+].join('\n');
 
 const LYRA_ORIGIN = 'https://modulos.faculdadeesp.com.br';
 
