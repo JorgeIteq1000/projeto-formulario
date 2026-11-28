@@ -336,9 +336,14 @@ def executar_rotina_automatizada(session_id=None):
             log(f"🎯 [{rotulo_status}] Detectados {total_docs} documentos em {total_pages} página(s).")
 
             itens_fila = list(data_sonda['data'])
-            # Como a API retorna ordenado por _id descendente (mais recentes primeiro),
-            # se todos os itens da página 1 já forem anteriores à DATA_CORTE_SOLICITACOES, não precisa varrer páginas antigas.
-            tem_recente_pag1 = any(esta_na_janela_data_corte(it.get("createdAt")) for it in itens_fila)
+            aplicar_corte_data = status_alvo in ("approved", "canceled")
+            # Para 'approved' e 'canceled', mantém corte de DATA_CORTE_SOLICITACOES (24/11/2026) para evitar baixar anos antigos.
+            # Para 'waiting_approval' e 'waiting_payment', busca TODAS as páginas sem restrição de data.
+            tem_recente_pag1 = (
+                True
+                if not aplicar_corte_data
+                else any(esta_na_janela_data_corte(it.get("createdAt")) for it in itens_fila)
+            )
             if total_pages > 1 and tem_recente_pag1:
                 pg = 2
                 lote_tamanho = 5
@@ -367,7 +372,7 @@ def executar_rotina_automatizada(session_id=None):
                             parar_paginacao = True
                             break
                         itens_fila.extend(res_pg)
-                        if not any(esta_na_janela_data_corte(it.get("createdAt")) for it in res_pg):
+                        if aplicar_corte_data and not any(esta_na_janela_data_corte(it.get("createdAt")) for it in res_pg):
                             log(f"⏹️ [{rotulo_status}] Página {p_num} já anterior a {DATA_CORTE_SOLICITACOES}; encerrando paginação.")
                             parar_paginacao = True
                             break
@@ -375,7 +380,7 @@ def executar_rotina_automatizada(session_id=None):
                     pg += lote_tamanho
 
             for item in itens_fila:
-                if not esta_na_janela_data_corte(item.get("createdAt")):
+                if aplicar_corte_data and not esta_na_janela_data_corte(item.get("createdAt")):
                     continue
                 item_id = str(item.get("_id") or "")
                 if item_id and item_id in ids_vistos:
