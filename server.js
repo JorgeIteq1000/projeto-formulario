@@ -1714,6 +1714,54 @@ app.post('/api/regua/executar', middlewareAutenticacaoAdmin, (req, res) => {
   });
 });
 
+// Dispara o workflow do Listador no GitHub Actions via workflow_dispatch (não sofre descarte do schedule)
+async function dispararListadorGitHub({ origem = 'agendado' } = {}) {
+  const ghToken = (process.env.GITHUB_TOKEN || process.env.GH_PAT || '').trim();
+  const repo = (process.env.GITHUB_REPO || 'JorgeIteq1000/projeto-formulario').trim();
+  const workflow = (process.env.GITHUB_LISTADOR_WORKFLOW || 'listador-cron.yml').trim();
+  if (!ghToken) {
+    return { iniciado: false, motivo: 'GITHUB_TOKEN não configurado no servidor.' };
+  }
+
+  try {
+    const res = await fetch(`https://api.github.com/repos/${repo}/actions/workflows/${workflow}/dispatches`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${ghToken}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Content-Type': 'application/json',
+        'User-Agent': 'certificados-app'
+      },
+      body: JSON.stringify({ ref: 'main' })
+    });
+    if (res.status === 204 || res.ok) {
+      console.log(`🔄 [LISTADOR 20MIN] Workflow ${workflow} disparado com sucesso (${origem}).`);
+      return { iniciado: true };
+    }
+    const txt = await res.text().catch(() => '');
+    console.warn(`⚠️  [LISTADOR 20MIN] Falha ao disparar workflow (${res.status}): ${txt.slice(0, 150)}`);
+    return { iniciado: false, motivo: `GitHub retornou HTTP ${res.status}` };
+  } catch (err) {
+    console.error('❌ [LISTADOR 20MIN] Erro ao chamar GitHub API:', err.message);
+    return { iniciado: false, motivo: err.message };
+  }
+}
+
+app.post('/api/listador/executar', middlewareAutenticacaoAdmin, async (req, res) => {
+  const r = await dispararListadorGitHub({ origem: 'manual_painel' });
+  if (!r.iniciado) {
+    return res.status(400).json({
+      sucesso: false,
+      mensagem: r.motivo || 'Não foi possível acionar o Listador no GitHub Actions.'
+    });
+  }
+  return res.json({
+    sucesso: true,
+    mensagem: 'Listador acionado no GitHub Actions! Aguarde ~30s e clique em Sincronizar.'
+  });
+});
+
 // Acionador da fila de emissão automática (útil para cron externo / Vercel ou processamento sob demanda)
 app.all('/api/cron/emissao-automatica', middlewareAutenticacaoAdmin, async (req, res) => {
   try {
@@ -1780,6 +1828,18 @@ if (isDirectRun) {
       executarReguaAgendada({ origem: 'agendada_1h' });
     }, intervaloReguaMs).unref();
     console.log(`⏰ [RÉGUA 1H] Agendamento automático ativo no servidor (a cada ${Math.round(intervaloReguaMs / 60000)} min).`);
+  }
+
+  // Aciona o Listador (GitHub Actions workflow_dispatch) a cada 20 min quando GITHUB_TOKEN estiver configurado
+  if (process.env.NODE_ENV !== 'test' && (process.env.GITHUB_TOKEN || process.env.GH_PAT)) {
+    const intervaloListadorMs = Math.max(60_000, Number(process.env.LISTADOR_INTERVALO_MS || 20 * 60 * 1000));
+    setTimeout(() => {
+      dispararListadorGitHub({ origem: 'startup_20min' });
+    }, 90_000).unref();
+    setInterval(() => {
+      dispararListadorGitHub({ origem: 'agendado_20min' });
+    }, intervaloListadorMs).unref();
+    console.log(`⏰ [LISTADOR 20MIN] Agendamento automático ativo via GitHub API (a cada ${Math.round(intervaloListadorMs / 60000)} min).`);
   }
 }
 

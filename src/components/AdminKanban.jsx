@@ -32,6 +32,7 @@ export default function AdminKanban({ estatisticas, onUpdate }) {
   const [carregando, setCarregando] = useState(true);
   const [sincronizando, setSincronizando] = useState(false);
   const [executandoRegua, setExecutandoRegua] = useState(false);
+  const [executandoListador, setExecutandoListador] = useState(false);
   const [enviandoWhatsPorToken, setEnviandoWhatsPorToken] = useState({});
   const [busca, setBusca] = useState('');
   const [filtroRapido, setFiltroRapido] = useState('todos');
@@ -218,6 +219,23 @@ export default function AdminKanban({ estatisticas, onUpdate }) {
       mostrarToast('Falha ao iniciar a régua de WhatsApp.');
     } finally {
       setExecutandoRegua(false);
+    }
+  };
+
+  const executarListadorAgora = async () => {
+    if (executandoListador) return;
+    setExecutandoListador(true);
+    try {
+      const res = await authFetch('/api/listador/executar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const json = await res.json();
+      mostrarToast(json.sucesso ? `🔄 ${json.mensagem}` : `⚠️ ${json.mensagem}`);
+    } catch {
+      mostrarToast('Falha ao acionar o Listador.');
+    } finally {
+      setExecutandoListador(false);
     }
   };
 
@@ -570,6 +588,16 @@ export default function AdminKanban({ estatisticas, onUpdate }) {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn-refresh"
+            onClick={executarListadorAgora}
+            disabled={executandoListador}
+            title="Acionar o Listador no GitHub Actions para buscar novas solicitações no Lyra"
+          >
+            <Database size={16} />
+            {executandoListador ? 'Acionando...' : 'Executar Listador'}
+          </button>
           <button
             type="button"
             className="btn-refresh"
