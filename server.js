@@ -1871,7 +1871,7 @@ app.post('/api/regua/executar', middlewareAutenticacaoAdmin, (req, res) => {
 // Dispara o workflow do Listador no GitHub Actions via workflow_dispatch (não sofre descarte do schedule)
 async function dispararListadorGitHub({ origem = 'agendado' } = {}) {
   const ghToken = (process.env.GITHUB_TOKEN || process.env.GH_PAT || '').trim();
-  const repo = (process.env.GITHUB_REPO || 'JorgeIteq1000/projeto-formulario').trim();
+  const repo = (process.env.GITHUB_REPO || 'estagioiteq26/projeto-formulario').trim();
   const workflow = (process.env.GITHUB_LISTADOR_WORKFLOW || 'listador-cron.yml').trim();
   if (!ghToken) {
     return { iniciado: false, motivo: 'GITHUB_TOKEN não configurado no servidor.' };
