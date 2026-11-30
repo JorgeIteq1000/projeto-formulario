@@ -1467,6 +1467,14 @@ app.get('/api/solicitacoes', middlewareAutenticacaoAdmin, (req, res) => {
       } : null)
     };
   });
+  const cancelados = [...tokensCancelados.values()].map((c) => ({
+    token: c.token,
+    nome: c.nome || 'Aluno(a)',
+    cpf: c.cpf ? formatarCpf(c.cpf) : '',
+    dataCancelamento: c.dataCancelamento || '',
+    motivo: c.motivo || 'Prazo de 96 horas expirado',
+    status: 'CANCELADO_96H'
+  }));
   res.json({
     sucesso: true,
     total: dados.length,
@@ -1481,7 +1489,8 @@ app.get('/api/solicitacoes', middlewareAutenticacaoAdmin, (req, res) => {
       ).length
     },
     ipLocal,
-    dados
+    dados,
+    cancelados
   });
 });
 

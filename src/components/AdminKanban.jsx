@@ -11,6 +11,7 @@ import {
   FileText,
   Database,
   Award,
+  Ban,
   Zap
 } from 'lucide-react';
 
@@ -20,6 +21,7 @@ const formatarData = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 
 export default function AdminKanban({ estatisticas, onUpdate }) {
   const [itens, setItens] = useState([]);
+  const [cancelados96h, setCancelados96h] = useState([]);
   const [criarDigital, setCriarDigital] = useState([]);
   const [statusOperacional, setStatusOperacional] = useState(null);
   const [integracao, setIntegracao] = useState(estatisticas?.integracao || null);
@@ -37,7 +39,7 @@ export default function AdminKanban({ estatisticas, onUpdate }) {
   const [busca, setBusca] = useState('');
   const [filtroRapido, setFiltroRapido] = useState('todos');
   const [ordenacao, setOrdenacao] = useState('recentes');
-  const [limitePorColuna, setLimitePorColuna] = useState({ entrada: 40, emitir: 40, emitidos: 40 });
+  const [limitePorColuna, setLimitePorColuna] = useState({ entrada: 40, emitir: 40, emitidos: 40, cancelados: 40 });
   const [toast, setToast] = useState('');
   const [copiado, setCopiado] = useState(null);
 
@@ -48,6 +50,7 @@ export default function AdminKanban({ estatisticas, onUpdate }) {
       const json = await res.json();
       if (json.sucesso) {
         setItens(json.dados);
+        setCancelados96h(json.cancelados || []);
         setCriarDigital(json.criarDigital || []);
         setStatusOperacional(json.statusOperacional || null);
         if (json.integracao) setIntegracao(json.integracao);
@@ -282,6 +285,15 @@ export default function AdminKanban({ estatisticas, onUpdate }) {
   const entrada = filtrados.filter((i) => i.status === 'ENTRADA');
   const emitir = filtrados.filter((i) => i.status === 'EMITIR' && i.resposta?.emitidoNoLyra !== true);
   const emitidos = filtrados.filter((i) => i.status === 'EMITIR' && i.resposta?.emitidoNoLyra === true);
+  const cancelados = cancelados96h.filter((c) => {
+    if (filtroRapido !== 'todos' && filtroRapido !== 'cancelados') return false;
+    if (!termo) return true;
+    return (
+      String(c.nome || '').toLowerCase().includes(termo) ||
+      (digitos && String(c.cpf || '').replace(/\D/g, '').includes(digitos)) ||
+      String(c.motivo || '').toLowerCase().includes(termo)
+    );
+  });
 
   const carregarMais = (coluna) => {
     setLimitePorColuna((prev) => ({ ...prev, [coluna]: (prev[coluna] || 40) + 40 }));
@@ -406,7 +418,7 @@ export default function AdminKanban({ estatisticas, onUpdate }) {
                   📅 Períodos Sugeridos ({item.resposta.periodosSugeridos.length}):
                 </span>
                 {item.resposta.periodosSugeridos.map((p, idx) => (
-                  <div key={idx} style={{ color: p.ultrapassaHoje ? '#f87171' : '#cbd5e1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 3 }}>
+                  <div key={idx} style={{ color: p.ultrapassaHoje ? '#f87171' : '#cbd5e1', wordBreak: 'break-word', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 3 }}>
                     <span>• {p.curso}: <strong>{p.dataInicioFormatada} a {p.dataFimFormatada}</strong></span>
                     {p.ultrapassaHoje ? (
                       <span style={{ color: '#ef4444', fontWeight: 700, fontSize: '0.7rem' }}>
@@ -652,6 +664,12 @@ export default function AdminKanban({ estatisticas, onUpdate }) {
               : itens.filter((i) => i.status === 'EMITIR' && i.resposta?.emitidoNoLyra === true).length}
           </div>
         </div>
+        <div className="metric-card border-red">
+          <div className="metric-label">Cancelados (96h)</div>
+          <div className="metric-value text-red">
+            {carregando ? '—' : cancelados96h.length}
+          </div>
+        </div>
       </div>
 
       <div className="admin-filters-bar">
@@ -730,6 +748,7 @@ export default function AdminKanban({ estatisticas, onUpdate }) {
           { id: 'todos', label: `Todos (${itens.length})` },
           { id: 'pendentes', label: `Pendentes de Emissão (${itens.filter((i) => i.status === 'EMITIR' && i.resposta?.emitidoNoLyra !== true).length})` },
           { id: 'emitidos', label: `Emitidos (${itens.filter((i) => i.status === 'EMITIR' && i.resposta?.emitidoNoLyra === true).length})` },
+          { id: 'cancelados', label: `Cancelados 96h (${cancelados96h.length})` },
           { id: 'customizados', label: `Data Customizada (${itens.filter((i) => i.resposta?.resumoCustomizacao || i.resposta?.periodosSugeridos?.some((p) => p.aceite === 'Não Aceito' || p.customizado)).length})` }
         ].map((f) => (
           <button
@@ -827,6 +846,44 @@ export default function AdminKanban({ estatisticas, onUpdate }) {
               {emitidos.length > limitePorColuna.emitidos && (
                 <button type="button" className="btn-load-more" onClick={() => carregarMais('emitidos')}>
                   Mostrar mais (+{Math.min(40, emitidos.length - limitePorColuna.emitidos)} de {emitidos.length - limitePorColuna.emitidos} restantes)
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="kanban-column">
+            <div className="column-header">
+              <div className="col-title-row">
+                <span className="col-indicator indicator-red" />
+                <h4>CANCELADOS (96H)</h4>
+              </div>
+              <span className="col-counter">{cancelados.length}</span>
+            </div>
+            <div className="kanban-cards-stack">
+              {cancelados.length === 0 ? (
+                <div className="kanban-empty-dropzone">
+                  <Ban size={32} />
+                  <p>Nenhum cancelamento por 96h.</p>
+                  <span>Solicitações não respondidas em 96 horas aparecem aqui após o cancelamento automático.</span>
+                </div>
+              ) : (
+                cancelados.slice(0, limitePorColuna.cancelados).map((c) => (
+                  <div key={c.token} className="kanban-card card-cancelled">
+                    <div className="card-top">
+                      <span className="card-cpf font-mono">{c.cpf || '—'}</span>
+                      <span className="card-badge badge-cancelled">🚫 Expirado 96h</span>
+                    </div>
+                    <h5 className="card-student-name">{c.nome}</h5>
+                    <div className="card-data-summary">
+                      {c.dataCancelamento && <span>Cancelado em: {c.dataCancelamento}</span>}
+                      <span>{c.motivo || 'Prazo de 96 horas expirado'}</span>
+                    </div>
+                  </div>
+                ))
+              )}
+              {cancelados.length > limitePorColuna.cancelados && (
+                <button type="button" className="btn-load-more" onClick={() => carregarMais('cancelados')}>
+                  Mostrar mais (+{Math.min(40, cancelados.length - limitePorColuna.cancelados)} de {cancelados.length - limitePorColuna.cancelados} restantes)
                 </button>
               )}
             </div>

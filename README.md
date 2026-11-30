@@ -54,8 +54,9 @@ Acessível na raiz (`/`), protegido por login corporativo (`LoginView.jsx`).
 
 ### Colunas do Kanban (`AdminKanban.jsx`)
 1. **ENTRADA**: alunos que receberam o link e ainda estão dentro da janela de 96h aguardando preenchimento.
-2. **Aguardando emissão**: alunos que já responderam ao formulário (`status = EMITIR`), aguardando emissão manual (botão **Emitir**) ou fila automática.
+2. **EMITIR**: alunos que já responderam ao formulário (`status = EMITIR`), aguardando emissão manual (botão **Emitir**) ou fila automática.
 3. **EMITIDOS**: alunos cujos certificados já foram emitidos no Lyra (`emitidoNoLyra = true` ou status `Aprovado` na planilha).
+4. **CANCELADOS (96H)**: alunos cujas solicitações expiraram após 96 horas sem resposta e foram canceladas automaticamente (`tokensCancelados` / aba `Solicitaões Canceladas`).
 
 ### Recursos do Painel
 - **Interruptor de Certificação Automática**: alterna em tempo real entre **emissão manual** (botão **Emitir** por card) e **emissão automática** agendada (`PUT /api/configuracoes`, persistido em `data/config.json`).
@@ -146,7 +147,7 @@ Implementada em [`services/lyra.js`](file:///d:/projeto-formulario/services/lyra
 
 ### Rotas Administrativas (Token HMAC-SHA256)
 - `POST /api/auth/login` | `GET /api/auth/me` | `POST /api/auth/logout` — Autenticação corporativa via aba `USUARIOS`.
-- `GET /api/solicitacoes` — Lista completa para o Kanban (`ENTRADA`, `EMITIR`, `EMITIDOS`), incluindo timers de 96h e status WhatsApp.
+- `GET /api/solicitacoes` — Lista completa para o Kanban (`ENTRADA`, `EMITIR`, `EMITIDOS` e `cancelados` de 96h), incluindo timers de 96h e status WhatsApp.
 - `GET /api/estatisticas` — Métricas consolidadas do painel.
 - `GET /api/configuracoes` | `PUT /api/configuracoes` | `POST /api/configuracoes` — Lê/altera o interruptor de Certificação Automática.
 - `POST /api/solicitacoes/:token/emitir` — Aciona emissão manual no Lyra (emitindo válidos e cancelando cursos com data futura).
