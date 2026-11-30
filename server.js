@@ -203,9 +203,34 @@ const emissoesEmAndamento = new Set();
 if (respostas.size) console.log(`💾 ${respostas.size} resposta(s) restaurada(s) de ${RESPOSTAS_FILE}.`);
 console.log(`⚙️  Certificação automática no Lyra: ${configuracoesPainel.certificacaoAutomatica ? 'ATIVADA' : 'DESATIVADA (emissão manual pelo painel)'}`);
 
-async function executarEmissaoCursosLyra({ link, cursosParaCertificar = [], jaEmitidos = [] }) {
+const MOTIVO_CANCELAMENTO_DATA_FUTURA =
+  'Solicitação cancelada automaticamente: o período de conclusão ultrapassa a data atual (data futura), conforme aceite do aluno no formulário.';
+
+function separarCursosParaLyra(registroAtual, link) {
+  const listaPeriodos = Array.isArray(registroAtual?.periodosSugeridos) ? registroAtual.periodosSugeridos : [];
+  if (listaPeriodos.length > 0) {
+    return {
+      cursosParaCertificar: listaPeriodos.filter((p) => !p.ultrapassaHoje && !p.cancelado),
+      cursosParaCancelar: listaPeriodos.filter((p) => Boolean(p.ultrapassaHoje || p.cancelado)),
+    };
+  }
+  return {
+    cursosParaCertificar: link?.cursos || [],
+    cursosParaCancelar: [],
+  };
+}
+
+async function executarEmissaoCursosLyra({
+  link,
+  cursosParaCertificar = [],
+  jaEmitidos = [],
+  cursosParaCancelar = [],
+  jaCancelados = [],
+}) {
   const resultados = [];
+  const cancelamentos = [];
   let emitidosAgora = 0;
+  let canceladosAgora = 0;
 
   for (const c of cursosParaCertificar) {
     const chaveCurso = String(c.contrato || c.curso || '').trim().toLowerCase();
@@ -260,9 +285,56 @@ async function executarEmissaoCursosLyra({ link, cursosParaCertificar = [], jaEm
     }
   }
 
+  for (const c of cursosParaCancelar) {
+    const chaveCurso = String(c.contrato || c.curso || '').trim().toLowerCase();
+    const previoCancelOk = Array.isArray(jaCancelados)
+      ? jaCancelados.find(
+          (item) => (item?.ok || item?.notFound) && String(item.contrato || item.curso || '').trim().toLowerCase() === chaveCurso
+        )
+      : null;
+
+    if (previoCancelOk) {
+      cancelamentos.push(previoCancelOk);
+      continue;
+    }
+
+    try {
+      const resCancel = await cancelarSolicitacaoLyra({
+        cpf: link.cpf,
+        nome: link.nome,
+        curso: c.curso,
+        contrato: c.contrato,
+        reason: MOTIVO_CANCELAMENTO_DATA_FUTURA,
+      });
+      cancelamentos.push({
+        curso: c.curso,
+        contrato: c.contrato || null,
+        ok: Boolean(resCancel.ok),
+        notFound: Boolean(resCancel.notFound),
+        solicitationId: resCancel.solicitationId || null,
+        status: resCancel.status || null,
+        message: resCancel.message || null,
+      });
+      if (resCancel.ok) {
+        canceladosAgora += 1;
+        console.log(`🚫 [LYRA] Solicitação cancelada (data futura) para ${link.nome} | ${c.curso} | ID: ${resCancel.solicitationId}`);
+      } else {
+        console.warn(`⚠️  [LYRA] Não foi possível cancelar ${c.curso} (${link.nome}): ${resCancel.message}`);
+      }
+    } catch (err) {
+      console.error(`❌ [LYRA] Erro ao cancelar ${c.curso} (${link.nome}):`, err.message);
+      cancelamentos.push({
+        curso: c.curso,
+        contrato: c.contrato || null,
+        ok: false,
+        message: err.message,
+      });
+    }
+  }
+
   const falhas = resultados.filter((e) => !e.ok);
   const todosEmitidos = cursosParaCertificar.length > 0 && falhas.length === 0;
-  return { resultados, falhas, todosEmitidos, emitidosAgora };
+  return { resultados, cancelamentos, falhas, todosEmitidos, emitidosAgora, canceladosAgora };
 }
 
 async function notificarAlunoZionicSilencioso({ nome, telefone, mensagem, contexto, cpf = null, statusWhatsAppAoSucesso = null }) {
@@ -326,10 +398,7 @@ async function processarFilaEmissaoAutomatica() {
       const link = links.get(token);
       if (!link) continue;
 
-      const listaPeriodos = Array.isArray(reg.periodosSugeridos) ? reg.periodosSugeridos : [];
-      const cursosParaCertificar = listaPeriodos.length > 0
-        ? listaPeriodos.filter((p) => !p.ultrapassaHoje && !p.cancelado)
-        : (link.cursos || []);
+      const { cursosParaCertificar, cursosParaCancelar } = separarCursosParaLyra(reg, link);
 
       if (cursosParaCertificar.length === 0) {
         reg.emissaoModo = 'AUTOMATICA_SEM_CURSOS';
@@ -343,13 +412,16 @@ async function processarFilaEmissaoAutomatica() {
         const execLyra = await executarEmissaoCursosLyra({
           link,
           cursosParaCertificar,
-          jaEmitidos: reg.emissaoLyra || []
+          jaEmitidos: reg.emissaoLyra || [],
+          cursosParaCancelar,
+          jaCancelados: reg.cancelamentosLyra || [],
         });
 
         const agoraFormatado = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
         const atualizado = {
           ...reg,
           emissaoLyra: execLyra.resultados,
+          cancelamentosLyra: execLyra.cancelamentos,
           emitidoNoLyra: execLyra.todosEmitidos,
           aguardandoEmissaoManual: !execLyra.todosEmitidos,
           emissaoModo: execLyra.todosEmitidos ? 'AUTOMATICA' : 'AUTOMATICA_PENDENTE_REVISAO',
@@ -380,6 +452,7 @@ async function processarFilaEmissaoAutomatica() {
             mensagem: montarMensagemCertificadoEmitido({
               nome: link.nome,
               cursos: cursosParaCertificar,
+              cursosCancelados: cursosParaCancelar,
               tipoImpressoStatus: link.tipoImpressoStatus || null
             }),
             contexto: 'certificado_emitido_auto',
@@ -1097,6 +1170,7 @@ app.post('/api/link/:token/resposta', async (req, res) => {
         mensagem: montarMensagemCertificadoEmitido({
           nome: link.nome,
           cursos: cursosParaCertificar,
+          cursosCancelados: listaPeriodos.filter((p) => Boolean(p.ultrapassaHoje || p.cancelado)),
           tipoImpressoStatus: link.tipoImpressoStatus || null
         }),
         contexto: 'certificado_emitido_imediato',
@@ -1459,10 +1533,7 @@ app.post('/api/solicitacoes/:token/emitir', middlewareAutenticacaoAdmin, async (
     });
   }
 
-  const listaPeriodos = Array.isArray(registroAtual?.periodosSugeridos) ? registroAtual.periodosSugeridos : [];
-  const cursosParaCertificar = listaPeriodos.length > 0
-    ? listaPeriodos.filter((p) => !p.ultrapassaHoje && !p.cancelado)
-    : (link.cursos || []);
+  const { cursosParaCertificar, cursosParaCancelar } = separarCursosParaLyra(registroAtual, link);
 
   if (cursosParaCertificar.length === 0) {
     return res.status(400).json({
@@ -1478,7 +1549,9 @@ app.post('/api/solicitacoes/:token/emitir', middlewareAutenticacaoAdmin, async (
     const execLyra = await executarEmissaoCursosLyra({
       link,
       cursosParaCertificar,
-      jaEmitidos: registroAtual?.emissaoLyra || []
+      jaEmitidos: registroAtual?.emissaoLyra || [],
+      cursosParaCancelar,
+      jaCancelados: registroAtual?.cancelamentosLyra || [],
     });
 
     const agoraFormatado = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
@@ -1495,6 +1568,7 @@ app.post('/api/solicitacoes/:token/emitir', middlewareAutenticacaoAdmin, async (
     const registroAtualizado = {
       ...baseRegistro,
       emissaoLyra: execLyra.resultados,
+      cancelamentosLyra: execLyra.cancelamentos,
       emitidoNoLyra: execLyra.todosEmitidos,
       aguardandoEmissaoManual: !execLyra.todosEmitidos,
       ...(execLyra.todosEmitidos
@@ -1540,6 +1614,7 @@ app.post('/api/solicitacoes/:token/emitir', middlewareAutenticacaoAdmin, async (
       mensagem: montarMensagemCertificadoEmitido({
         nome: link.nome,
         cursos: cursosParaCertificar,
+        cursosCancelados: cursosParaCancelar,
         tipoImpressoStatus: link.tipoImpressoStatus || null
       }),
       contexto: 'certificado_emitido_manual',
@@ -1547,10 +1622,16 @@ app.post('/api/solicitacoes/:token/emitir', middlewareAutenticacaoAdmin, async (
       statusWhatsAppAoSucesso: 'EMITIDO_ENVIADO'
     });
 
+    const msgCancel =
+      execLyra.canceladosAgora > 0
+        ? ` e ${execLyra.canceladosAgora} cancelado(s) por data futura`
+        : '';
+
     return res.json({
       sucesso: true,
-      mensagem: `Certificado(s) de ${link.nome} emitido(s) com sucesso no Lyra!`,
+      mensagem: `Certificado(s) de ${link.nome} emitido(s) com sucesso no Lyra${msgCancel}!`,
       emissaoLyra: execLyra.resultados,
+      cancelamentosLyra: execLyra.cancelamentos,
       resposta: registroAtualizado
     });
   } catch (err) {

@@ -140,16 +140,35 @@ O prazo para que ${
 ${RODAPE_AUTOMATICO}`;
 }
 
+function montarBlocoCursosCanceladosDataFutura(cursosCancelados = []) {
+  const nomes = (Array.isArray(cursosCancelados) ? cursosCancelados : [])
+    .map((c) => (typeof c === 'string' ? c : c?.curso || c?.nome || ''))
+    .map((s) => String(s).trim())
+    .filter(Boolean);
+
+  if (nomes.length === 0) return '';
+
+  const pluralCancelados = nomes.length > 1;
+  const listaBullet = nomes.map((nome) => `• *${nome}*`).join('\n');
+  const cabecalho = pluralCancelados
+    ? '⚠️ *Atenção:* As solicitações dos cursos abaixo foram *canceladas*, pois as datas de conclusão previstas ultrapassavam a data atual (datas futuras):'
+    : '⚠️ *Atenção:* A solicitação do curso abaixo foi *cancelada*, pois a data de conclusão prevista ultrapassava a data atual (data futura):';
+
+  return `\n\n${cabecalho}\n${listaBullet}\n\nQuando desejar, você poderá realizar uma nova solicitação pelo Portal do Aluno.`;
+}
+
 /**
  * 6ª Mensagem (Após a emissão do certificado no Lyra)
  * Suporta 3 variações conforme vínculo com solicitação Impressa:
  * - tipoImpressoStatus: null (apenas Digital)
  * - tipoImpressoStatus: 'AGUARDANDO_PAGAMENTO' (Impresso não pago -> orienta Financeiro / Cobrança)
  * - tipoImpressoStatus: 'APROVADO' (Impresso aguardando aprovação/finalizado -> orienta retirada na central)
+ * Opcionalmente inclui aviso sobre cursos cancelados por data futura (`cursosCancelados`).
  */
-export function montarMensagemCertificadoEmitido({ nome, cursos = [], tipoImpressoStatus = null }) {
+export function montarMensagemCertificadoEmitido({ nome, cursos = [], cursosCancelados = [], tipoImpressoStatus = null }) {
   const primeiroNome = extrairPrimeiroNome(nome);
   const { plural } = formatarListaCursos(cursos);
+  const blocoCancelados = montarBlocoCursosCanceladosDataFutura(cursosCancelados);
 
   if (tipoImpressoStatus === 'AGUARDANDO_PAGAMENTO') {
     return `Prezado(a) *${primeiroNome}*, é com grande alegria que informamos que ${
@@ -164,7 +183,7 @@ Você tem acesso ${
 
 Para a emissão ${
       plural ? 'dos certificados impressos' : 'do certificado impresso'
-    }, é necessário seguir com o pagamento da taxa gerada em seu portal do aluno em *"Financeiro / Cobrança"*.
+    }, é necessário seguir com o pagamento da taxa gerada em seu portal do aluno em *"Financeiro / Cobrança"*.${blocoCancelados}
 
 ${RODAPE_AUTOMATICO}`;
   }
@@ -182,7 +201,7 @@ Você tem acesso ${
 
 A retirada ${
       plural ? 'dos certificados impressos' : 'do certificado impresso'
-    } está disponível em nossa central: Rua Lagoa Taí Grande, 91 - Vila Carmosina, Itaquera - SP, CEP 08290-500. Nosso horário de atendimento é de Segunda a Sexta, das 09:00 às 17:45h, e aos Sábados, das 08:30 às 15h.
+    } está disponível em nossa central: Rua Lagoa Taí Grande, 91 - Vila Carmosina, Itaquera - SP, CEP 08290-500. Nosso horário de atendimento é de Segunda a Sexta, das 09:00 às 17:45h, e aos Sábados, das 08:30 às 15h.${blocoCancelados}
 
 ${RODAPE_AUTOMATICO}`;
   }
@@ -195,7 +214,7 @@ ${RODAPE_AUTOMATICO}`;
 
 Você tem acesso ${
     plural ? 'aos seus certificados' : 'ao seu certificado'
-  } através do seu portal do aluno em *"Certificados / Solicitações de Certificados"* e poderá clicar no botão *"Visualizar"*.
+  } através do seu portal do aluno em *"Certificados / Solicitações de Certificados"* e poderá clicar no botão *"Visualizar"*.${blocoCancelados}
 
 ${RODAPE_AUTOMATICO}`;
 }

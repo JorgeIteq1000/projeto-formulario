@@ -67,6 +67,7 @@ test('configStore: padrão seguro é certificacaoAutomatica=false e salva/restau
 
 test('Interruptor de Certificação Automática: controla emissão automática vs botão manual Emitir com dados do aluno', async () => {
   const aprovacoesLyra = [];
+  const cancelamentosLyra = [];
   let registroLivro = 500;
 
   // Servidor HTTP falso simulando API Gateway do Lyra + Bitrix24 SPA
@@ -160,6 +161,16 @@ test('Interruptor de Certificação Automática: controla emissão automática v
         return;
       }
 
+      if (req.method === 'PUT' && rotaLimpa.endsWith('/cancel')) {
+        const body = rawBody ? JSON.parse(rawBody) : {};
+        cancelamentosLyra.push({ rotaLimpa, body });
+        res.end(JSON.stringify({
+          code: 200,
+          data: { status: 'canceled' }
+        }));
+        return;
+      }
+
       if (req.method === 'PUT') {
         res.end(JSON.stringify({ code: 200, data: { status: 'waiting_approval' } }));
         return;
@@ -225,6 +236,18 @@ test('Interruptor de Certificação Automática: controla emissão automática v
           dataInicioFormatada: '02/03/2026',
           dataFimFormatada: '02/04/2026',
           aceite: 'Aceito'
+        },
+        {
+          indice: 2,
+          curso: 'Curso Futuro Cancelado',
+          contrato: 'CTR-FUTURO',
+          dataInicio: '2027-01-04',
+          dataFim: '2027-02-01',
+          dataInicioFormatada: '04/01/2027',
+          dataFimFormatada: '01/02/2027',
+          ultrapassaHoje: true,
+          cancelado: true,
+          status: 'CANCELADO_DATA_FUTURA'
         }
       ]
     };
@@ -255,7 +278,11 @@ test('Interruptor de Certificação Automática: controla emissão automática v
     const jsonEmitirManual = await respEmitirManual.json();
     assert.equal(jsonEmitirManual.sucesso, true);
     assert.equal(jsonEmitirManual.resposta.emitidoNoLyra, true);
-    assert.equal(aprovacoesLyra.length, 1, 'Clique em Emitir deve aprovar no Lyra');
+    assert.equal(aprovacoesLyra.length, 1, 'Clique em Emitir deve aprovar o curso válido no Lyra');
+    assert.equal(cancelamentosLyra.length, 1, 'Clique em Emitir deve cancelar o curso com data futura no Lyra');
+    assert.match(cancelamentosLyra[0].body.reason, /data futura/i);
+    assert.equal(jsonEmitirManual.cancelamentosLyra.length, 1);
+    assert.equal(jsonEmitirManual.cancelamentosLyra[0].ok, true);
     assert.equal(aprovacoesLyra[0].dataCourse.startDate, '2026-03-02T03:00:00.000Z');
     assert.equal(aprovacoesLyra[0].dataCourse.endDate, '2026-04-02T03:00:00.000Z');
 

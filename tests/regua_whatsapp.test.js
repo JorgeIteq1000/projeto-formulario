@@ -175,4 +175,29 @@ test('Zionic Templates: 6ª mensagem (Após emissão) parabeniza e orienta acess
   assert.ok(msgImpAprov.includes('emitido em formato digital'));
   assert.ok(msgImpAprov.includes('Rua Lagoa Taí Grande, 91 - Vila Carmosina, Itaquera - SP, CEP 08290-500'));
   assert.ok(msgImpAprov.endsWith('*MENSAGEM AUTOMÁTICA, FAVOR NÃO RESPONDER*'));
+
+  // Sem cursos cancelados, não deve incluir aviso de data futura
+  assert.equal(msgSingular.includes('datas futuras'), false);
+  assert.equal(msgSingular.includes('data futura'), false);
+
+  // Com 1 curso cancelado por data futura (singular)
+  const msg1Cancel = montarMensagemCertificadoEmitido({
+    nome: 'Juliana Guimarães',
+    cursos: ['Curso A'],
+    cursosCancelados: [{ curso: 'NEUROPSICOPEDAGOGIA E APRENDIZAGEM' }]
+  });
+  assert.ok(msg1Cancel.includes('A solicitação do curso abaixo foi *cancelada*'));
+  assert.ok(msg1Cancel.includes('• *NEUROPSICOPEDAGOGIA E APRENDIZAGEM*'));
+  assert.ok(msg1Cancel.endsWith('*MENSAGEM AUTOMÁTICA, FAVOR NÃO RESPONDER*'));
+
+  // Com 2 cursos cancelados por data futura (plural)
+  const msg2Cancel = montarMensagemCertificadoEmitido({
+    nome: 'Juliana Guimarães',
+    cursos: ['Curso A', 'Curso B'],
+    cursosCancelados: ['NEUROPSICOPEDAGOGIA E APRENDIZAGEM', 'CONCEITUANDO A LUDICIDADE E O BRINCAR']
+  });
+  assert.ok(msg2Cancel.includes('As solicitações dos cursos abaixo foram *canceladas*'));
+  assert.ok(msg2Cancel.includes('• *NEUROPSICOPEDAGOGIA E APRENDIZAGEM*'));
+  assert.ok(msg2Cancel.includes('• *CONCEITUANDO A LUDICIDADE E O BRINCAR*'));
+  assert.ok(msg2Cancel.endsWith('*MENSAGEM AUTOMÁTICA, FAVOR NÃO RESPONDER*'));
 });
