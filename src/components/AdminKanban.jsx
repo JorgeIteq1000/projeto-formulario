@@ -365,9 +365,29 @@ export default function AdminKanban({ estatisticas, onUpdate }) {
                     ? 'prazo-urgente'
                     : 'prazo-ok'
                   }`}
-                title={item.dataUltimoWhatsApp ? `Último envio: ${item.dataUltimoWhatsApp}` : undefined}
+                title={
+                  [
+                    item.prazoMaximo96hFormatado ? `Prazo máximo: ${item.prazoMaximo96hFormatado}` : '',
+                    item.dataUltimoWhatsApp ? `Último envio: ${item.dataUltimoWhatsApp}` : ''
+                  ].filter(Boolean).join(' | ') || undefined
+                }
               >
                 {item.horasRestantes96h <= 0 ? 'Prazo 96h vencido' : `Restam ${item.horasRestantes96h}h`}
+              </span>
+            )}
+            {item.prazoMaximo96hFormatado && (
+              <span
+                style={{
+                  width: '100%',
+                  fontSize: '0.74rem',
+                  color: item.horasRestantes96h <= 0 ? '#fca5a5' : '#94a3b8',
+                  marginTop: 2
+                }}
+              >
+                ⏱️ {item.horasRestantes96h <= 0 ? 'Venceu em:' : 'Prazo máximo:'}{' '}
+                <strong style={{ color: item.horasRestantes96h <= 0 ? '#f87171' : '#e2e8f0' }}>
+                  {item.prazoMaximo96hFormatado}
+                </strong>
               </span>
             )}
           </div>

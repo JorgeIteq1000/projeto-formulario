@@ -1441,8 +1441,19 @@ app.get('/api/solicitacoes', middlewareAutenticacaoAdmin, (req, res) => {
     const r = respostas.get(l.token);
     const estaEmitir = Boolean(r) || l.statusPlanilha === 'EMITIR';
     const dtInicio96 = parseDataBR(l.inseridoPlanilhaEm) || parseDataBR(l.dataReferencia);
-    const horasRestantes96h = dtInicio96
-      ? Math.round(96 - (agoraMs - dtInicio96.getTime()) / (3600 * 1000))
+    const dtLimite96 = dtInicio96 ? new Date(dtInicio96.getTime() + 96 * 3600 * 1000) : null;
+    const horasRestantes96h = dtLimite96
+      ? Math.round((dtLimite96.getTime() - agoraMs) / (3600 * 1000))
+      : null;
+    const prazoMaximo96hFormatado = dtLimite96
+      ? dtLimite96.toLocaleString('pt-BR', {
+          timeZone: 'America/Sao_Paulo',
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        })
       : null;
     return {
       token: l.token,
@@ -1456,6 +1467,8 @@ app.get('/api/solicitacoes', middlewareAutenticacaoAdmin, (req, res) => {
       dataUltimoWhatsApp: l.dataUltimoWhatsApp || '',
       totalLembretesWhatsApp: l.totalLembretesWhatsApp || 0,
       horasRestantes96h,
+      prazoMaximo96h: dtLimite96 ? dtLimite96.toISOString() : null,
+      prazoMaximo96hFormatado,
       tipoImpressoStatus: l.tipoImpressoStatus || null,
       cursos: l.cursos,
       status: estaEmitir ? 'EMITIR' : 'ENTRADA',
