@@ -266,4 +266,4 @@ projeto-formulario/
 
 ---
 
-**Feito por Jorge Augusto**
+**Feito por Jorge Augusto.**
