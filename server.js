@@ -598,7 +598,18 @@ async function carregarBase() {
         gruposParaProcessar.push({ itens: itensPendentes, ehCancelado: false, ehEmitido: false });
       }
       if (itensEmitidos.length > 0) {
-        gruposParaProcessar.push({ itens: itensEmitidos, ehCancelado: false, ehEmitido: true });
+        const ehAprovadoLyra = (i) => {
+          const stLyra = String(i.statusLyra || '').trim().toUpperCase();
+          return stLyra === 'APROVADO' || stLyra === 'FINALIZADO';
+        };
+        const itensAguardandoEmissao = itensEmitidos.filter((i) => !ehAprovadoLyra(i));
+        const itensJaAprovadosLyra = itensEmitidos.filter((i) => ehAprovadoLyra(i));
+        if (itensAguardandoEmissao.length > 0) {
+          gruposParaProcessar.push({ itens: itensAguardandoEmissao, ehCancelado: false, ehEmitido: true, ehAprovadoLyra: false });
+        }
+        if (itensJaAprovadosLyra.length > 0) {
+          gruposParaProcessar.push({ itens: itensJaAprovadosLyra, ehCancelado: false, ehEmitido: true, ehAprovadoLyra: true });
+        }
       }
     }
 
@@ -635,7 +646,11 @@ async function carregarBase() {
       const dataReferencia = maisRecente.toISOString().slice(0, 10);
       let token = gerarToken(cpf, dataReferencia);
       if (links.has(token)) {
-        token = gerarToken(cpf, `${dataReferencia}-${grupo.ehEmitido ? 'e' : 'p'}`);
+        const sufixo = grupo.ehEmitido ? (grupo.ehAprovadoLyra ? 'ea' : 'ep') : 'p';
+        token = gerarToken(cpf, `${dataReferencia}-${sufixo}`);
+        if (links.has(token)) {
+          token = gerarToken(cpf, `${dataReferencia}-${sufixo}-${links.size}`);
+        }
       }
 
       // Verifica se algum dos cursos Digitais deste aluno possui solicitação Impressa vinculada
@@ -696,7 +711,16 @@ async function carregarBase() {
       const aprovadoNaPlanilha = itens.length > 0 && itens.every(
         (i) => String(i.statusLyra || '').trim().toUpperCase() === 'APROVADO'
       );
-      if (!respostas.has(token) && statusOriginalPlanilha === 'EMITIR') {
+      const respExistente = respostas.get(token);
+      const conflitoProtocoloEmMemoria =
+        Boolean(respExistente) &&
+        !aprovadoNaPlanilha &&
+        respExistente.emitidoNoLyra === true &&
+        Boolean(protocoloPlanilha) &&
+        Boolean(respExistente.protocolo) &&
+        respExistente.protocolo !== protocoloPlanilha;
+
+      if ((!respExistente || conflitoProtocoloEmMemoria) && statusOriginalPlanilha === 'EMITIR') {
         const respostaJsonRaw = primeiroPreenchido('respostaJson');
         let respostaHidratada = null;
         if (respostaJsonRaw) {
@@ -715,7 +739,10 @@ async function carregarBase() {
               emitidoNoLyra: true,
               aguardandoEmissaoManual: false,
               emitidoEm: respostaHidratada.emitidoEm || primeiroPreenchido('modificacaoStatus') || inseridoPlanilhaEm
-            } : {})
+            } : {
+              emitidoNoLyra: false,
+              aguardandoEmissaoManual: true
+            })
           });
         } else {
           respostas.set(token, {
@@ -728,16 +755,18 @@ async function carregarBase() {
               emitidoNoLyra: true,
               aguardandoEmissaoManual: false,
               emitidoEm: primeiroPreenchido('modificacaoStatus') || inseridoPlanilhaEm
-            } : {})
+            } : {
+              emitidoNoLyra: false,
+              aguardandoEmissaoManual: true
+            })
           });
         }
-      } else if (respostas.has(token) && aprovadoNaPlanilha) {
-        const respAtual = respostas.get(token);
-        if (respAtual && respAtual.emitidoNoLyra !== true) {
-          respAtual.emitidoNoLyra = true;
-          respAtual.aguardandoEmissaoManual = false;
-          if (!respAtual.emitidoEm) {
-            respAtual.emitidoEm = primeiroPreenchido('modificacaoStatus') || inseridoPlanilhaEm;
+      } else if (respExistente && aprovadoNaPlanilha) {
+        if (respExistente.emitidoNoLyra !== true) {
+          respExistente.emitidoNoLyra = true;
+          respExistente.aguardandoEmissaoManual = false;
+          if (!respExistente.emitidoEm) {
+            respExistente.emitidoEm = primeiroPreenchido('modificacaoStatus') || inseridoPlanilhaEm;
           }
         }
       }
