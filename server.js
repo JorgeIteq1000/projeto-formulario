@@ -714,8 +714,6 @@ async function carregarBase() {
       const respExistente = respostas.get(token);
       const conflitoProtocoloEmMemoria =
         Boolean(respExistente) &&
-        !aprovadoNaPlanilha &&
-        respExistente.emitidoNoLyra === true &&
         Boolean(protocoloPlanilha) &&
         Boolean(respExistente.protocolo) &&
         respExistente.protocolo !== protocoloPlanilha;
