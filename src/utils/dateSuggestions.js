@@ -141,6 +141,59 @@ export function validarDataEvolucao17Meses(dataEvolucaoStr, dataHoje = new Date(
 }
 
 /**
+ * Valida a data da última evolução funcional informada no formulário.
+ * Aceita qualquer data passada válida (mesmo anterior ao limite de 17 meses),
+ * bloqueando apenas data ausente, inválida ou futura.
+ * Quando a data é anterior aos 17 meses, as sugestões de períodos começam
+ * automaticamente pela data mais antiga permitida dentro da regra dos 17 meses.
+ * @param {string} dataEvolucaoStr - Data no formato YYYY-MM-DD ou DD/MM/YYYY
+ * @param {Date} [dataHoje] - Data de referência (padrão: hoje)
+ * @returns {{ valida: boolean, erro: string|null, limite17MesesISO: string, anteriorAoLimite17Meses: boolean }}
+ */
+export function validarDataEvolucao(dataEvolucaoStr, dataHoje = new Date()) {
+  const limite17 = subtractMonths(dataHoje, 17);
+  const limite17MesesISO = formatDateISO(limite17);
+
+  if (!dataEvolucaoStr) {
+    return {
+      valida: false,
+      erro: 'Data de evolução não informada.',
+      limite17MesesISO,
+      anteriorAoLimite17Meses: false
+    };
+  }
+
+  const evolucaoParsed = parseDate(dataEvolucaoStr);
+  if (!evolucaoParsed || isNaN(evolucaoParsed.getTime())) {
+    return {
+      valida: false,
+      erro: 'Data de evolução inválida.',
+      limite17MesesISO,
+      anteriorAoLimite17Meses: false
+    };
+  }
+
+  const dataEvolucaoISO = formatDateISO(evolucaoParsed);
+  const hojeISO = formatDateISO(dataHoje);
+
+  if (dataEvolucaoISO > hojeISO) {
+    return {
+      valida: false,
+      erro: 'A data da última evolução não pode ser futura.',
+      limite17MesesISO,
+      anteriorAoLimite17Meses: false
+    };
+  }
+
+  return {
+    valida: true,
+    erro: null,
+    limite17MesesISO,
+    anteriorAoLimite17Meses: dataEvolucaoISO < limite17MesesISO
+  };
+}
+
+/**
  * Valida data de início customizada para um certificado (limite 17 meses e término <= hoje).
  * @param {string} dataInicioStr - Data no formato YYYY-MM-DD ou DD/MM/YYYY
  * @param {Date} [dataHoje] - Data de referência (padrão: hoje)
@@ -312,6 +365,34 @@ export function periodoMensal(ano, mesInicio, meses) {
 }
 
 /**
+ * Calcula a menor data de conclusão válida para um curso de `meses` meses
+ * respeitando o limite retroativo de 17 meses a partir de `dataHoje`.
+ * Qualquer data de conclusão >= retorno (e <= hoje) é aceita por `validarDataConclusao`.
+ * @param {Date} [dataHoje] - Data de referência (padrão: hoje)
+ * @param {number} [meses] - Duração do curso em meses (1, 2 ou 3)
+ * @returns {Date}
+ */
+export function calcularDataMinimaConclusao(dataHoje = new Date(), meses = 1) {
+  const limite17 = subtractMonths(dataHoje, 17);
+  const limite17ISO = formatDateISO(limite17);
+
+  let anoInicio = limite17.getFullYear();
+  let mesInicio = limite17.getMonth();
+  while (formatDateISO(primeiroDiaUtilDoMes(anoInicio, mesInicio)) < limite17ISO) {
+    mesInicio++;
+  }
+
+  const duracao = Math.max(1, Number(meses) || 1);
+  if (duracao === 1) {
+    const primeiroUtil = primeiroDiaUtilDoMes(anoInicio, mesInicio);
+    return proximoDiaUtil(addDays(primeiroUtil, 1));
+  }
+
+  const mesAlvo = new Date(anoInicio, mesInicio + (duracao - 1), 1);
+  return primeiroDiaUtilDoMes(mesAlvo.getFullYear(), mesAlvo.getMonth());
+}
+
+/**
  * Valida a data de conclusão informada pelo aluno ao recusar a sugestão ("Não Aceito").
  * - A conclusão que cair em fim de semana é antecipada para o último dia útil anterior.
  * - O início é o 1º dia útil do mês que está (meses - 1) meses antes do mês da conclusão.
@@ -345,10 +426,14 @@ export function validarDataConclusao(dataConclusaoStr, dataHoje = new Date(), me
   };
 
   if (resultado.dataInicioISO < formatDateISO(subtractMonths(dataHoje, 17))) {
+    const dataMinima = calcularDataMinimaConclusao(dataHoje, meses);
+    const dataMinimaFormatada = formatDateBR(dataMinima);
     return {
       ...resultado,
       valida: false,
-      erro: 'O período não pode ser contabilizado. Entre em contato com a Central de Atendimento, pelo telefone (11) 2074-5110, no setor de Emissão.'
+      dataMinimaConclusaoISO: formatDateISO(dataMinima),
+      dataMinimaConclusaoFormatada: dataMinimaFormatada,
+      erro: `O período não pode ser contabilizado, favor escolher uma data a partir de ${dataMinimaFormatada}, ou entre em contato com a Central de Atendimento, pelo telefone (11) 2074-5110, no setor de Emissão.`
     };
   }
 

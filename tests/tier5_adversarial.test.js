@@ -69,7 +69,7 @@ describe('Tier 5 Adversarial Hardening Suite', () => {
       const kanbanSource = fs.readFileSync(kanbanPath, 'utf8');
 
       // Verify no broken JSX or unclosed elements
-      assert.ok(formSource.includes('validarDataEvolucao17Meses'));
+      assert.ok(formSource.includes('validarDataEvolucao'));
       assert.ok(formSource.includes('validarDataConclusao'));
       assert.ok(kanbanSource.includes('DT1046_76:PREPARATION'));
       assert.ok(kanbanSource.includes('DT1046_76:CLIENT'));

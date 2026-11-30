@@ -23,7 +23,7 @@ import {
   recalcularPeriodosComJanela30Dias,
   formatDateBR,
   parseDate,
-  validarDataEvolucao17Meses,
+  validarDataEvolucao,
   validarDataConclusao
 } from '../utils/dateSuggestions.js';
 
@@ -98,12 +98,13 @@ export default function StudentForm({ token }) {
 
   const hoje = new Date().toISOString().slice(0, 10);
 
-  // Valida a data de evolução funcional com limite retroativo de 17 meses
+  // Valida a data de evolução funcional (aceita qualquer data passada válida;
+  // datas anteriores a 17 meses não bloqueiam e iniciam as sugestões no limite permitido)
   const validacaoEvolucao = useMemo(() => {
     if (!dataEvolucao || !/^\d{4}-\d{2}-\d{2}$/.test(dataEvolucao)) {
-      return { valida: true, erro: null, limite17MesesISO: '' };
+      return { valida: true, erro: null, limite17MesesISO: '', anteriorAoLimite17Meses: false };
     }
-    return validarDataEvolucao17Meses(dataEvolucao);
+    return validarDataEvolucao(dataEvolucao);
   }, [dataEvolucao]);
 
   // Calcula dinamicamente as sugestões de datas sequenciais quando houver data de evolução válida
@@ -644,7 +645,9 @@ export default function StudentForm({ token }) {
                     <p className="sf-periodos-sub">
                       Períodos mensais em dias úteis, conforme a carga horária e sem sobreposição, a partir de{' '}
                       <strong>
-                        {formatDateBR(parseDate(dataEvolucao))}
+                        {validacaoEvolucao.anteriorAoLimite17Meses
+                          ? periodosSugeridos[0]?.dataInicioFormatada || formatDateBR(parseDate(dataEvolucao))
+                          : formatDateBR(parseDate(dataEvolucao))}
                       </strong>:
                     </p>
                   </div>

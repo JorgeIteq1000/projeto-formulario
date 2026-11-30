@@ -5,8 +5,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  addDays,
+  calcularDataMinimaConclusao,
   subtractMonths,
+  validarDataEvolucao,
   validarDataEvolucao17Meses,
+  validarDataConclusao,
   validarDataCustomizada,
   addOneMonth,
   gerarSugestoesPeriodos,
@@ -82,6 +86,60 @@ test('validarDataEvolucao17Meses accepts dates within 17 months and rejects olde
   const resInvalid = validarDataEvolucao17Meses('data-invalida', refDate);
   assert.equal(resInvalid.valida, false);
   assert.equal(resInvalid.erro, 'Data de evolução inválida.');
+});
+
+test('validarDataEvolucao accepts any past valid date (including > 17 months) and rejects future dates', () => {
+  const refDate = new Date(2026, 9, 28); // 28/10/2026 -> limite 17m = 2025-05-28
+
+  const resAntiga = validarDataEvolucao('2020-01-10', refDate);
+  assert.equal(resAntiga.valida, true);
+  assert.equal(resAntiga.erro, null);
+  assert.equal(resAntiga.anteriorAoLimite17Meses, true);
+  assert.equal(resAntiga.limite17MesesISO, '2025-05-28');
+
+  const resRecente = validarDataEvolucao('2026-02-15', refDate);
+  assert.equal(resRecente.valida, true);
+  assert.equal(resRecente.erro, null);
+  assert.equal(resRecente.anteriorAoLimite17Meses, false);
+
+  const resFutura = validarDataEvolucao('2026-10-29', refDate);
+  assert.equal(resFutura.valida, false);
+  assert.match(resFutura.erro, /futura/i);
+
+  // Com evolução antiga (> 17 meses), gerarSugestoesPeriodos abre a partir da data mais antiga permitida dentro dos 17 meses
+  const cursos = [
+    { curso: 'Curso 100h', tipoCurso: 'Extensão', certificadora: 'Faculdade 1', contrato: '1', cargaHoraria: 100 },
+    { curso: 'Curso 45h', tipoCurso: 'Extensão', certificadora: 'Faculdade 2', contrato: '2', cargaHoraria: 45 }
+  ];
+  const periodos = gerarSugestoesPeriodos('2020-01-10', cursos, refDate);
+  assert.equal(periodos.length, 2);
+  assert.equal(periodos[0].dataInicio, '2025-06-02');
+  assert.equal(periodos[0].dataFim, '2025-07-31');
+  assert.equal(periodos[1].dataInicio, '2025-08-01');
+  assert.equal(periodos[1].dataFim, '2025-09-01');
+});
+
+test('validarDataConclusao displays exact message with minimum valid completion date per course duration', () => {
+  const refDate = new Date(2026, 10, 30); // 30/11/2026 -> limite 17m = 30/06/2025 -> 1º mês válido = 07/2025
+
+  for (const meses of [1, 2, 3]) {
+    const minima = calcularDataMinimaConclusao(refDate, meses);
+    const minimaISO = formatDateISO(minima);
+    const minimaBR = formatDateBR(minima);
+
+    // Exatamente a data mínima deve ser aceita de primeira
+    const aceita = validarDataConclusao(minimaISO, refDate, meses);
+    assert.equal(aceita.valida, true, `minima ${minimaISO} deveria ser válida para ${meses} mes(es)`);
+
+    // 1 dia antes da data mínima deve ser recusada com a nova mensagem informando a data mínima
+    const diaAntesISO = formatDateISO(addDays(minima, -1));
+    const recusada = validarDataConclusao(diaAntesISO, refDate, meses);
+    assert.equal(recusada.valida, false, `dia anterior ${diaAntesISO} deveria ser inválido para ${meses} mes(es)`);
+    assert.equal(
+      recusada.erro,
+      `O período não pode ser contabilizado, favor escolher uma data a partir de ${minimaBR}, ou entre em contato com a Central de Atendimento, pelo telefone (11) 2074-5110, no setor de Emissão.`
+    );
+  }
 });
 
 test('validarDataCustomizada validates 17 months and future completion', () => {

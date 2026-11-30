@@ -39,7 +39,7 @@ import {
   validarTokenSessao
 } from './services/authUsuarios.js';
 import {
-  validarDataEvolucao17Meses,
+  validarDataEvolucao,
   validarDataConclusao,
   mesesDoPeriodo
 } from './src/utils/dateSuggestions.js';
@@ -914,13 +914,14 @@ app.post('/api/link/:token/resposta', async (req, res) => {
     }
   }
 
-  // Defesa em profundidade: Se data de evolução foi informada, valida limite de 17 meses retroativos
+  // Defesa em profundidade: Se data de evolução foi informada, valida formato e impede data futura
+  // (datas anteriores a 17 meses são aceitas; as sugestões iniciam no limite permitido)
   if (dataEvolucao) {
-    const valEvolucao = validarDataEvolucao17Meses(dataEvolucao);
+    const valEvolucao = validarDataEvolucao(dataEvolucao);
     if (!valEvolucao.valida) {
       return res.status(400).json({
         sucesso: false,
-        mensagem: valEvolucao.erro || 'O período não pode ser contabilizado. Entre em contato com a Central de Atendimento, pelo telefone (11) 2074-5110, no setor de Emissão.'
+        mensagem: valEvolucao.erro || 'Data de evolução funcional inválida.'
       });
     }
   }
