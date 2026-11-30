@@ -163,16 +163,39 @@ const normalizarCpf = (cpf) => (cpf || '').toString().replace(/\D/g, '').padStar
 const formatarCpf = (cpf) =>
   normalizarCpf(cpf).replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
 
-// "13/08/2026" ou "2026-08-13" -> Date
+// "13/08/2026", "26/11/2026 16:58:42" ou "2026-08-13" -> Date (sempre interpretado no fuso de Brasília UTC-03:00)
 function parseDataBR(str) {
   if (!str) return null;
   const s = String(str).trim();
-  // Formato BR: DD/MM/YYYY
+  // Formato BR com hora: DD/MM/YYYY HH:mm(:ss) (aceita vírgula opcional)
+  const mBRHora = /^(\d{2})\/(\d{2})\/(\d{4})[,\s]+(\d{2}):(\d{2})(?::(\d{2}))?/.exec(s);
+  if (mBRHora) {
+    return new Date(Date.UTC(
+      Number(mBRHora[3]),
+      Number(mBRHora[2]) - 1,
+      Number(mBRHora[1]),
+      Number(mBRHora[4]) + 3,
+      Number(mBRHora[5]),
+      Number(mBRHora[6] || 0)
+    ));
+  }
+  // Formato BR sem hora: DD/MM/YYYY -> 00:00 Brasília
   const mBR = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(s);
-  if (mBR) return new Date(Number(mBR[3]), Number(mBR[2]) - 1, Number(mBR[1]));
-  // Formato ISO: YYYY-MM-DD
-  const mISO = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
-  if (mISO) return new Date(Number(mISO[1]), Number(mISO[2]) - 1, Number(mISO[3]));
+  if (mBR) return new Date(Date.UTC(Number(mBR[3]), Number(mBR[2]) - 1, Number(mBR[1]), 3, 0, 0));
+  // Formato ISO: YYYY-MM-DD (com ou sem hora)
+  const mISOHora = /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})(?::(\d{2}))?/.exec(s);
+  if (mISOHora && !/[Z+-]\d{2}:?\d{2}$/i.test(s)) {
+    return new Date(Date.UTC(
+      Number(mISOHora[1]),
+      Number(mISOHora[2]) - 1,
+      Number(mISOHora[3]),
+      Number(mISOHora[4]) + 3,
+      Number(mISOHora[5]),
+      Number(mISOHora[6] || 0)
+    ));
+  }
+  const mISO = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (mISO) return new Date(Date.UTC(Number(mISO[1]), Number(mISO[2]) - 1, Number(mISO[3]), 3, 0, 0));
   const parsed = new Date(s);
   return isNaN(parsed.getTime()) ? null : parsed;
 }

@@ -74,18 +74,18 @@ export function parseDataHoraFlexivel(str) {
   if (!str) return null;
   const s = String(str).trim();
 
-  // "DD/MM/YYYY HH:mm:ss" ou "DD/MM/YYYY HH:mm"
-  const mDateTime = /^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?/.exec(s);
+  // "DD/MM/YYYY HH:mm:ss" ou "DD/MM/YYYY, HH:mm:ss" (fuso de Brasília UTC-03:00)
+  const mDateTime = /^(\d{2})\/(\d{2})\/(\d{4})[,\s]+(\d{2}):(\d{2})(?::(\d{2}))?/.exec(s);
   if (mDateTime) {
     const [, dia, mes, ano, hora, min, seg] = mDateTime;
-    return new Date(Number(ano), Number(mes) - 1, Number(dia), Number(hora), Number(min), Number(seg || 0));
+    return new Date(Date.UTC(Number(ano), Number(mes) - 1, Number(dia), Number(hora) + 3, Number(min), Number(seg || 0)));
   }
 
-  // "DD/MM/YYYY"
+  // "DD/MM/YYYY" (12:00 Brasília)
   const mDateOnly = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(s);
   if (mDateOnly) {
     const [, dia, mes, ano] = mDateOnly;
-    return new Date(Number(ano), Number(mes) - 1, Number(dia), 12, 0, 0);
+    return new Date(Date.UTC(Number(ano), Number(mes) - 1, Number(dia), 15, 0, 0));
   }
 
   // ISO
