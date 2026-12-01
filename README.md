@@ -121,7 +121,9 @@ Implementada em [`services/lyra.js`](file:///d:/projeto-formulario/services/lyra
   - Envia `PUT .../approve` com as datas confirmadas pelo aluno (ou datas originais do `build-data` quando não for professor da Rede Municipal).
 - **Cancelamento de Data Futura na Emissão**:
   - Tanto na emissão manual (**Emitir**) quanto na automática, cursos válidos são emitidos e cursos marcados como `[CANCELADO - DATA FUTURA]` são **cancelados automaticamente no Lyra** (`cancelarSolicitacaoLyra`) com ocorrência informando data futura conforme aceite do aluno.
-- **Cancelamento Padrão / Inatividade (`LYRA_DEFAULT_CANCEL_REASON`)**:
+- **Cancelamento 96h / Inatividade (`LYRA_DEFAULT_CANCEL_REASON`)**:
+  > *"Solicitação cancelada devido inatividade."*
+- **Cancelamento de Impressos (`LISTADOR/cancelar-impressos-aguardando-pagamento.py`)**:
   > *"Solicitação cancelada devido inatividade. O processo seguiu para a emissão no formato digital. Para emissão no formato impresso, realizar nova solicitação e efetuar o pagamento correspondente à mesma."*
 
 ---
