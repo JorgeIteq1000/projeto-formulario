@@ -110,6 +110,13 @@ test('parseDataHoraFlexivel: faz parse correto de múltiplos formatos de data/ho
   const d3 = parseDataHoraFlexivel('2026-11-14T10:00:00.000Z');
   assert.ok(d3 instanceof Date && !isNaN(d3.getTime()));
 
+  // Dia com 1 dígito (formato retornado pelo Google Sheets ex: "1/12/2026 14:06:05") deve ser 1º de dezembro, NÃO 12 de janeiro
+  const d4 = parseDataHoraFlexivel('1/12/2026 14:06:05');
+  assert.equal(d4.getUTCFullYear(), 2026);
+  assert.equal(d4.getUTCMonth(), 11);
+  assert.equal(d4.getUTCDate(), 1);
+  assert.equal(d4.getUTCHours(), 17);
+
   assert.equal(parseDataHoraFlexivel(null), null);
   assert.equal(parseDataHoraFlexivel(''), null);
 });

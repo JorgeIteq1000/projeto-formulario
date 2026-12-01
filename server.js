@@ -163,12 +163,12 @@ const normalizarCpf = (cpf) => (cpf || '').toString().replace(/\D/g, '').padStar
 const formatarCpf = (cpf) =>
   normalizarCpf(cpf).replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
 
-// "13/08/2026", "26/11/2026 16:58:42" ou "2026-08-13" -> Date (sempre interpretado no fuso de Brasília UTC-03:00)
+// "13/08/2026", "1/12/2026 14:06:05" ou "2026-08-13" -> Date (sempre interpretado no fuso de Brasília UTC-03:00)
 function parseDataBR(str) {
   if (!str) return null;
   const s = String(str).trim();
-  // Formato BR com hora: DD/MM/YYYY HH:mm(:ss) (aceita vírgula opcional)
-  const mBRHora = /^(\d{2})\/(\d{2})\/(\d{4})[,\s]+(\d{2}):(\d{2})(?::(\d{2}))?/.exec(s);
+  // Formato BR com hora: D/M/YYYY H:mm(:ss) (aceita 1 ou 2 dígitos e vírgula opcional)
+  const mBRHora = /^(\d{1,2})\/(\d{1,2})\/(\d{4})[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(s);
   if (mBRHora) {
     return new Date(Date.UTC(
       Number(mBRHora[3]),
@@ -179,8 +179,8 @@ function parseDataBR(str) {
       Number(mBRHora[6] || 0)
     ));
   }
-  // Formato BR sem hora: DD/MM/YYYY -> 00:00 Brasília
-  const mBR = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(s);
+  // Formato BR sem hora: D/M/YYYY -> 00:00 Brasília
+  const mBR = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s);
   if (mBR) return new Date(Date.UTC(Number(mBR[3]), Number(mBR[2]) - 1, Number(mBR[1]), 3, 0, 0));
   // Formato ISO: YYYY-MM-DD (com ou sem hora)
   const mISOHora = /^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})(?::(\d{2}))?/.exec(s);

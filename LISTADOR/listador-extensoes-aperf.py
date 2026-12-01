@@ -33,8 +33,8 @@ BASE_URL_API = "https://api-gateway.faculdadeesp.com.br/"
 URL_LOGIN_ESTATICA = "https://api-gateway.faculdadeesp.com.br/U2FsdGVkX18tJxVXlIIZptWAhw0ik7pOGx/b1OQG8SGT8oun6VP/MYl5CMxQjrGK"
 
 # Credenciais e Planilha Fixas para Automação (suporte a variáveis de ambiente para nuvem / GitHub Actions)
-EMAIL_ACESSO = os.environ.get("LYRA_EMAIL") or os.environ.get("EMAIL_ACESSO") or "comercial@iteqescolas.com.br"
-SENHA_ACESSO = os.environ.get("LYRA_PASSWORD") or os.environ.get("SENHA_ACESSO") or "N@talia16103010"
+EMAIL_ACESSO = os.environ.get("LYRA_EMAIL") or os.environ.get("EMAIL_ACESSO") or "automacoes@iteqescolas.com.br"
+SENHA_ACESSO = os.environ.get("LYRA_PASSWORD") or os.environ.get("SENHA_ACESSO") or "55434501098"
 ABA_PLANILHA = os.environ.get("GOOGLE_SHEET_TAB") or "Extensões e Aperfeiçoamentos"
 DATA_CORTE_SOLICITACOES = os.environ.get("DATA_CORTE_SOLICITACOES", "2026-11-24").strip()
 
@@ -59,7 +59,7 @@ def clear_listador_queue(session_id: str):
         del LISTADOR_QUEUES[session_id]
 
 def log(mensagem, tipo="INFO"):
-    hora_atual = datetime.now().strftime("%H:%M:%S")
+    hora_atual = datetime.now(FUSO_BRASILIA).strftime("%H:%M:%S")
     msg_str = f"[{hora_atual}] {mensagem}"
     print(msg_str)
     
@@ -617,7 +617,7 @@ def executar_rotina_automatizada(session_id=None):
                 # 1. Confronto de Cancelamento Manual no Lyra: silencia a linha na planilha
                 if status_lyra == "Cancelado":
                     if status_form_atual not in ("CANCELADO", "CANCELADO_96H", "CANCELADO MANUAL", "FINALIZADO") or status_lyra_atual != "CANCELADO":
-                        agora_canc = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+                        agora_canc = datetime.now(FUSO_BRASILIA).strftime("%d/%m/%Y %H:%M:%S")
                         log(f"🛑 [CANCELAMENTO MANUAL LYRA] {r.get('dataStudent', {}).get('name', '')} | {curso} -> linha {row_num} marcada como Cancelado Manual.")
                         updates_existentes.append({"range": f"{col_i_letra}{row_num}", "values": [["Cancelado Manual"]]})
                         updates_existentes.append({"range": f"{col_v_letra}{row_num}", "values": [["Cancelado"]]})
@@ -628,7 +628,7 @@ def executar_rotina_automatizada(session_id=None):
                 elif status_lyra == "Aprovado":
                     if status_form_atual not in ("CANCELADO", "CANCELADO_96H", "CANCELADO MANUAL", "FINALIZADO"):
                         if status_lyra_atual != "APROVADO":
-                            agora_aprov = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+                            agora_aprov = datetime.now(FUSO_BRASILIA).strftime("%d/%m/%Y %H:%M:%S")
                             updates_existentes.append({"range": f"{col_v_letra}{row_num}", "values": [["Aprovado"]]})
                             updates_existentes.append({"range": f"{col_w_letra}{row_num}", "values": [[agora_aprov]]})
                             existente["status_lyra"] = "Aprovado"
@@ -645,7 +645,7 @@ def executar_rotina_automatizada(session_id=None):
                     and status_form_atual not in ("CANCELADO", "CANCELADO_96H", "CANCELADO MANUAL")
                 ):
                     if finalizar_solicitacao_impressa(solicitacao_id, headers):
-                        agora_fin = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+                        agora_fin = datetime.now(FUSO_BRASILIA).strftime("%d/%m/%Y %H:%M:%S")
                         log(f"✅ [IMPRESSO FINALIZADO] {r.get('dataStudent', {}).get('name', '')} | {curso} (Digital já presente)")
                         updates_existentes.append({"range": f"{col_i_letra}{row_num}", "values": [["Finalizado"]]})
                         updates_existentes.append({"range": f"{col_v_letra}{row_num}", "values": [["Finalizado"]]})
@@ -685,17 +685,17 @@ def executar_rotina_automatizada(session_id=None):
             modificacao_status_novo = ""
             if status_lyra == "Aprovado":
                 status_formulario_novo = "Aprovado"
-                modificacao_status_novo = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+                modificacao_status_novo = datetime.now(FUSO_BRASILIA).strftime("%d/%m/%Y %H:%M:%S")
             elif status_lyra == "Cancelado":
                 status_formulario_novo = "Cancelado Manual"
-                modificacao_status_novo = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+                modificacao_status_novo = datetime.now(FUSO_BRASILIA).strftime("%d/%m/%Y %H:%M:%S")
             elif tipo_certificado == "Impresso":
                 if tem_digital_correspondente:
                     if status_lyra == "Aguardando Aprovação":
                         if finalizar_solicitacao_impressa(solicitacao_id, headers):
                             status_formulario_novo = "Finalizado"
                             status_lyra = "Finalizado"
-                            modificacao_status_novo = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+                            modificacao_status_novo = datetime.now(FUSO_BRASILIA).strftime("%d/%m/%Y %H:%M:%S")
                             log(f"✅ [IMPRESSO FINALIZADO] {r.get('dataStudent', {}).get('name', '')} | {curso} (Digital já presente)")
                         else:
                             status_formulario_novo = "Aguardando Finalização"
@@ -749,7 +749,7 @@ def executar_rotina_automatizada(session_id=None):
                     else:
                         user_id = str(dt_aluno.get("_userId") or "")
             
-            data_insercao_atual = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+            data_insercao_atual = datetime.now(FUSO_BRASILIA).strftime("%d/%m/%Y %H:%M:%S")
             # Mapa semântico de todos os campos possíveis
             mapa_campos = {
                 "INSERIDO NA PLANILHA EM": data_insercao_atual,
@@ -771,7 +771,7 @@ def executar_rotina_automatizada(session_id=None):
                 "STATUS LYRA": status_lyra,
                 "MODIFICACAO DO STATUS": modificacao_status_novo,
                 "ID DO EVENTO": str(r.get("_id") or "N/A"),
-                "DATA CRIACAO EVENTO": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
+                "DATA CRIACAO EVENTO": datetime.now(FUSO_BRASILIA).strftime("%d/%m/%Y %H:%M:%S"),
                 "TELEFONE": telefone,
                 "DATA INICIO (ISO)": data_inicio_iso,
                 "CRIACAO MATRICULA (ISO)": criacao_matricula_iso,
