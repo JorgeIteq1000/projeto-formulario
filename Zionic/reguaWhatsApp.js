@@ -114,6 +114,15 @@ function salvarHistoricoLocal(hist) {
   }
 }
 
+export function categoriaEtapaRegua(etapa) {
+  const e = String(etapa || '').toUpperCase();
+  if (e === 'D0_BOAS_VINDAS') return 'D0_BOAS_VINDAS';
+  if (e.startsWith('LEMBRETE')) return 'LEMBRETE';
+  if (e === 'ALERTA_24H' || e === 'ALERTA_2H') return 'ALERTA_24H';
+  if (e === 'EXPIRADO_96H') return 'EXPIRADO_96H';
+  return 'OUTROS';
+}
+
 /**
  * Executa a régua completa de WhatsApp
  */
@@ -121,7 +130,10 @@ export async function executarReguaWhatsApp({
   enviar = false,
   intervaloSegundos = INTERVALO_PADRAO_SEG,
   limiteDisparos = LIMITE_PADRAO_POR_EXECUCAO,
-  spreadsheetId = process.env.GOOGLE_SHEET_ID
+  spreadsheetId = process.env.GOOGLE_SHEET_ID,
+  shouldCancel = null,
+  shouldSkipItem = null,
+  onProgresso = null
 } = {}) {
   const agora = new Date();
 
@@ -185,6 +197,7 @@ export async function executarReguaWhatsApp({
     jaEmitidos: 0,
     aguardandoJanela: 0,
     erros: 0,
+    interrompido: false,
     detalhes: []
   };
 
@@ -425,9 +438,56 @@ export async function executarReguaWhatsApp({
   const updatesPlanilha = [];
   const limite = limiteDisparos ? Math.min(limiteDisparos, filaDeEnvios.length) : filaDeEnvios.length;
 
+  const notificarProgresso = (idxAtual) => {
+    if (typeof onProgresso !== 'function') return;
+    const restantes = filaDeEnvios.slice(idxAtual).map((it) => ({
+      cpf: it.cpf,
+      nome: it.nome,
+      etapa: it.etapa,
+      categoria: categoriaEtapaRegua(it.etapa)
+    }));
+    const contagemPorCategoria = {
+      D0_BOAS_VINDAS: 0,
+      LEMBRETE: 0,
+      ALERTA_24H: 0,
+      EXPIRADO_96H: 0
+    };
+    for (const r of restantes) {
+      if (contagemPorCategoria[r.categoria] !== undefined) {
+        contagemPorCategoria[r.categoria] += 1;
+      }
+    }
+    onProgresso({
+      total: limite,
+      processados: idxAtual,
+      restantesTotal: restantes.length,
+      contagemPorCategoria,
+      proximos: restantes.slice(0, 15)
+    });
+  };
+
+  notificarProgresso(0);
+
   // Fase 2: Execução dos Envios com Delay de 60 Segundos Anti-Ban
   for (let idx = 0; idx < limite; idx++) {
+    notificarProgresso(idx);
+    if (shouldCancel?.()) {
+      console.log('🛑 [RÉGUA WHATSAPP] Execução interrompida manualmente antes do próximo disparo.');
+      relatorio.interrompido = true;
+      break;
+    }
     const item = filaDeEnvios[idx];
+    const categoria = categoriaEtapaRegua(item.etapa);
+    if (shouldSkipItem?.(item, categoria)) {
+      console.log(`⏭️  [RÉGUA WHATSAPP] Pulando ${item.nome} (${item.etapa}) — categoria interrompida manualmente.`);
+      relatorio.detalhes.push({
+        cpf: item.cpf,
+        nome: item.nome,
+        etapa: item.etapa,
+        status: 'INTERROMPIDO_MANUALMENTE'
+      });
+      continue;
+    }
     console.log(`\n────────────────────────────────────────────────────────────`);
     console.log(`[${idx + 1}/${limite}] 👤 ${item.nome} | Tel: ${item.telefone} | Etapa: ${item.etapa}`);
     console.log(`⏳ Horas restantes de prazo: ${item.horasRestantes}h`);
@@ -502,10 +562,18 @@ export async function executarReguaWhatsApp({
         relatorio.detalhes.push({ cpf: item.cpf, nome: item.nome, etapa: item.etapa, status: 'ERRO', erro: err.message });
       }
 
-      // Aplica intervalo anti-bloqueio se houver mais mensagens na fila
+      // Aplica intervalo anti-bloqueio em fatias de 1s para permitir interrupção imediata pelo painel
       if (idx < limite - 1 && intervaloSegundos > 0) {
         console.log(`⏳ [ANTI-BAN WHATSAPP] Aguardando ${intervaloSegundos} segundos antes do próximo envio...`);
-        await sleep(intervaloSegundos * 1000);
+        for (let seg = 0; seg < intervaloSegundos; seg++) {
+          if (shouldCancel?.()) {
+            console.log('🛑 [RÉGUA WHATSAPP] Aguarda cancelada manualmente pelo painel.');
+            relatorio.interrompido = true;
+            break;
+          }
+          await sleep(1000);
+        }
+        if (relatorio.interrompido) break;
       }
     } else {
       // Modo Simulação (Dry-Run)
@@ -532,6 +600,8 @@ export async function executarReguaWhatsApp({
       });
     }
   }
+
+  onProgresso?.(null);
 
   // Atualiza as colunas de WhatsApp na planilha Google Sheets
   if (updatesPlanilha.length > 0) {

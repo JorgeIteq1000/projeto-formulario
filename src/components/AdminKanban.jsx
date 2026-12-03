@@ -12,6 +12,7 @@ import {
   Database,
   Award,
   Ban,
+  Square,
   Zap
 } from 'lucide-react';
 
@@ -34,6 +35,10 @@ export default function AdminKanban({ estatisticas, onUpdate }) {
   const [carregando, setCarregando] = useState(true);
   const [sincronizando, setSincronizando] = useState(false);
   const [executandoRegua, setExecutandoRegua] = useState(false);
+  const [interrompendoRegua, setInterrompendoRegua] = useState(false);
+  const [modalInterromperAberto, setModalInterromperAberto] = useState(false);
+  const [filaStatusRegua, setFilaStatusRegua] = useState(null);
+  const [categoriasParaInterromper, setCategoriasParaInterromper] = useState([]);
   const [executandoListador, setExecutandoListador] = useState(false);
   const [enviandoWhatsPorToken, setEnviandoWhatsPorToken] = useState({});
   const [busca, setBusca] = useState('');
@@ -217,11 +222,67 @@ export default function AdminKanban({ estatisticas, onUpdate }) {
         headers: { 'Content-Type': 'application/json' }
       });
       const json = await res.json();
+      if (json.sucesso) {
+        setStatusOperacional((prev) => ({
+          ...(prev || {}),
+          reguaEmAndamento: true,
+          cancelamentoReguaSolicitado: false
+        }));
+      }
       mostrarToast(json.sucesso ? `🚀 ${json.mensagem}` : `⚠️ ${json.mensagem}`);
     } catch {
       mostrarToast('Falha ao iniciar a régua de WhatsApp.');
     } finally {
       setExecutandoRegua(false);
+    }
+  };
+
+  const abrirModalInterromperRegua = async () => {
+    try {
+      const res = await authFetch('/api/regua/status');
+      const json = await res.json();
+      if (json.sucesso) {
+        setFilaStatusRegua(json);
+        const cont = json.filaResumo?.contagemPorCategoria || {};
+        const ativas = ['EXPIRADO_96H', 'D0_BOAS_VINDAS', 'LEMBRETE', 'ALERTA_24H'].filter((c) => (cont[c] || 0) > 0);
+        setCategoriasParaInterromper(ativas.includes('EXPIRADO_96H') ? ['EXPIRADO_96H'] : ativas);
+        setModalInterromperAberto(true);
+      }
+    } catch {
+      mostrarToast('Falha ao consultar a fila atual da Régua.');
+    }
+  };
+
+  const alternarCategoriaInterrupcao = (cat) => {
+    setCategoriasParaInterromper((prev) =>
+      prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
+    );
+  };
+
+  const confirmarInterrupcaoRegua = async ({ tudo = false } = {}) => {
+    if (interrompendoRegua) return;
+    setInterrompendoRegua(true);
+    try {
+      const res = await authFetch('/api/regua/interromper', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(tudo ? { tudo: true } : { categorias: categoriasParaInterromper })
+      });
+      const json = await res.json();
+      if (json.sucesso) {
+        setStatusOperacional((prev) => ({
+          ...(prev || {}),
+          cancelamentoReguaSolicitado: Boolean(tudo),
+          categoriasInterrompidas: json.categoriasInterrompidas || prev?.categoriasInterrompidas || []
+        }));
+        setModalInterromperAberto(false);
+      }
+      mostrarToast(json.sucesso ? `🛑 ${json.mensagem}` : `ℹ️ ${json.mensagem}`);
+      await carregar();
+    } catch {
+      mostrarToast('Falha ao solicitar interrupção da régua.');
+    } finally {
+      setInterrompendoRegua(false);
     }
   };
 
@@ -634,12 +695,35 @@ export default function AdminKanban({ estatisticas, onUpdate }) {
             type="button"
             className="btn-refresh"
             onClick={executarReguaAgora}
-            disabled={executandoRegua}
+            disabled={executandoRegua || statusOperacional?.reguaEmAndamento}
             title="Iniciar rodada da Régua de WhatsApp agora"
           >
             <Smartphone size={16} />
-            {executandoRegua ? 'Iniciando...' : 'Executar Régua'}
+            {statusOperacional?.reguaEmAndamento
+              ? 'Régua rodando...'
+              : executandoRegua
+                ? 'Iniciando...'
+                : 'Executar Régua'}
           </button>
+          {statusOperacional?.reguaEmAndamento && (
+            <button
+              type="button"
+              className="btn-refresh"
+              style={{
+                borderColor: 'rgba(239, 68, 68, 0.5)',
+                background: 'rgba(239, 68, 68, 0.14)',
+                color: '#fca5a5'
+              }}
+              onClick={abrirModalInterromperRegua}
+              disabled={interrompendoRegua || statusOperacional?.cancelamentoReguaSolicitado}
+              title="Ver a fila restante por tipo e escolher quais disparos interromper"
+            >
+              <Square size={14} />
+              {statusOperacional?.cancelamentoReguaSolicitado || interrompendoRegua
+                ? 'Interrompendo...'
+                : 'Interromper Disparos'}
+            </button>
+          )}
           <button
             type="button"
             className="btn-refresh"
@@ -907,6 +991,147 @@ export default function AdminKanban({ estatisticas, onUpdate }) {
                 </button>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {modalInterromperAberto && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(2, 6, 23, 0.78)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: 16
+          }}
+          onClick={() => !interrompendoRegua && setModalInterromperAberto(false)}
+        >
+          <div
+            style={{
+              background: '#0f172a',
+              border: '1px solid rgba(239, 68, 68, 0.4)',
+              borderRadius: 14,
+              padding: 22,
+              maxWidth: 540,
+              width: '100%',
+              boxShadow: '0 20px 45px rgba(0, 0, 0, 0.55)',
+              color: '#e2e8f0'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: '0 0 8px', fontSize: '1.1rem', color: '#fca5a5' }}>
+              🛑 Fila de Disparos em Andamento
+            </h3>
+            {!filaStatusRegua?.reguaEmAndamento ? (
+              <p style={{ fontSize: '0.9rem', color: '#94a3b8' }}>
+                A execução da Régua já foi finalizada.
+              </p>
+            ) : (
+              <>
+                <p style={{ fontSize: '0.86rem', color: '#94a3b8', margin: '0 0 14px' }}>
+                  Restam <strong>{filaStatusRegua.filaResumo?.restantesTotal ?? 0}</strong> aluno(s) na fila.
+                  Escolha quais tipos de disparo deseja interromper (os demais continuam normalmente):
+                </p>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
+                  {[
+                    { id: 'D0_BOAS_VINDAS', nome: '1º Envio (D0 — Link do formulário)' },
+                    { id: 'LEMBRETE', nome: 'Lembretes Diários' },
+                    { id: 'ALERTA_24H', nome: 'Alerta últimas 24h' },
+                    { id: 'EXPIRADO_96H', nome: 'Expirados (Cancelamento 96h)' }
+                  ].map((cat) => {
+                    const qtd = filaStatusRegua.filaResumo?.contagemPorCategoria?.[cat.id] || 0;
+                    const jaInterrompida = (filaStatusRegua.categoriasInterrompidas || []).includes(cat.id);
+                    return (
+                      <label
+                        key={cat.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '9px 12px',
+                          borderRadius: 8,
+                          background: 'rgba(30, 41, 59, 0.7)',
+                          border: '1px solid rgba(148, 163, 184, 0.2)',
+                          cursor: 'pointer',
+                          opacity: qtd === 0 && !jaInterrompida ? 0.55 : 1
+                        }}
+                      >
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.88rem' }}>
+                          <input
+                            type="checkbox"
+                            checked={jaInterrompida || categoriasParaInterromper.includes(cat.id)}
+                            disabled={jaInterrompida}
+                            onChange={() => alternarCategoriaInterrupcao(cat.id)}
+                          />
+                          <span>{cat.nome}</span>
+                        </span>
+                        <span style={{ fontSize: '0.78rem', fontWeight: 700, color: jaInterrompida ? '#f87171' : '#93c5fd' }}>
+                          {jaInterrompida ? 'Já interrompido' : `${qtd} na fila`}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                {filaStatusRegua.filaResumo?.proximos?.length > 0 && (
+                  <div
+                    style={{
+                      background: 'rgba(15, 23, 42, 0.9)',
+                      border: '1px solid rgba(148, 163, 184, 0.18)',
+                      borderRadius: 8,
+                      padding: '8px 10px',
+                      marginBottom: 14,
+                      maxHeight: 130,
+                      overflowY: 'auto',
+                      fontSize: '0.76rem',
+                      color: '#cbd5e1'
+                    }}
+                  >
+                    <strong style={{ display: 'block', marginBottom: 4, color: '#94a3b8' }}>
+                      Próximos na fila:
+                    </strong>
+                    {filaStatusRegua.filaResumo.proximos.map((p, idx) => (
+                      <div key={idx} style={{ padding: '2px 0' }}>
+                        • {p.nome} — <span style={{ color: '#93c5fd' }}>{p.etapa}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn-refresh"
+                    onClick={() => setModalInterromperAberto(false)}
+                    disabled={interrompendoRegua}
+                  >
+                    Fechar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-refresh"
+                    style={{ borderColor: 'rgba(245, 158, 11, 0.5)', color: '#fcd34d' }}
+                    onClick={() => confirmarInterrupcaoRegua({ tudo: false })}
+                    disabled={interrompendoRegua || categoriasParaInterromper.length === 0}
+                  >
+                    Interromper selecionados
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-refresh"
+                    style={{ borderColor: 'rgba(239, 68, 68, 0.6)', background: 'rgba(239, 68, 68, 0.18)', color: '#fca5a5' }}
+                    onClick={() => confirmarInterrupcaoRegua({ tudo: true })}
+                    disabled={interrompendoRegua}
+                  >
+                    Interromper TUDO
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

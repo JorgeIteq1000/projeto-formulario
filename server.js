@@ -216,6 +216,9 @@ const links = new Map();
 const tokensCancelados = new Map();
 let impressosCriarDigital = [];
 let reguaWhatsAppEmAndamento = false;
+let cancelarReguaSolicitado = false;
+let categoriasInterrompidasRegua = new Set();
+let reguaFilaResumo = null;
 let ultimaExecucaoRegua = null;
 const respostas = carregarRespostas(RESPOSTAS_FILE);
 let configuracoesPainel = carregarConfiguracoes(CONFIG_FILE);
@@ -1550,6 +1553,9 @@ app.get('/api/solicitacoes', middlewareAutenticacaoAdmin, (req, res) => {
     criarDigital: impressosCriarDigital,
     statusOperacional: {
       reguaEmAndamento: reguaWhatsAppEmAndamento,
+      cancelamentoReguaSolicitado: cancelarReguaSolicitado,
+      categoriasInterrompidas: [...categoriasInterrompidasRegua],
+      reguaFilaResumo,
       ultimaExecucaoRegua,
       fila120MinCount: [...respostas.values()].filter(
         (r) => r.emissaoModo === 'AUTOMATICA_AGENDADA' && r.emitidoNoLyra !== true
@@ -1827,18 +1833,27 @@ async function executarReguaAgendada({ origem = 'agendada' } = {}) {
     return { iniciado: false, emAndamento: true, motivo: 'Já existe uma execução da régua em andamento.' };
   }
   reguaWhatsAppEmAndamento = true;
+  cancelarReguaSolicitado = false;
+  categoriasInterrompidasRegua = new Set();
+  reguaFilaResumo = null;
   try {
     const relatorio = await executarReguaWhatsApp({
       enviar: true,
       intervaloSegundos: Number(process.env.INTERVALO_DISPARO_SEGUNDOS || 60),
       limiteDisparos: Number(process.env.LIMITE_DISPAROS_POR_EXECUCAO || 45),
-      spreadsheetId: GOOGLE_SHEET_ID
+      spreadsheetId: GOOGLE_SHEET_ID,
+      shouldCancel: () => cancelarReguaSolicitado,
+      shouldSkipItem: (_item, categoria) => categoriasInterrompidasRegua.has(categoria),
+      onProgresso: (resumo) => {
+        reguaFilaResumo = resumo;
+      }
     });
     ultimaExecucaoRegua = {
       dataHora: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
       origem,
       enviados: (relatorio?.enviadosD0 || 0) + (relatorio?.enviadosLembrete || 0) + (relatorio?.enviadosAlerta2h || 0) + (relatorio?.enviadosExpirado || 0),
-      erros: relatorio?.erros || 0
+      erros: relatorio?.erros || 0,
+      interrompido: Boolean(relatorio?.interrompido)
     };
     return { iniciado: true, relatorio };
   } catch (err) {
@@ -1850,9 +1865,59 @@ async function executarReguaAgendada({ origem = 'agendada' } = {}) {
     };
     return { iniciado: false, erro: err.message };
   } finally {
+    cancelarReguaSolicitado = false;
+    categoriasInterrompidasRegua = new Set();
+    reguaFilaResumo = null;
     reguaWhatsAppEmAndamento = false;
   }
 }
+
+// Consulta o andamento e a fila restante da Régua de WhatsApp
+app.get('/api/regua/status', middlewareAutenticacaoAdmin, (req, res) => {
+  return res.json({
+    sucesso: true,
+    reguaEmAndamento: reguaWhatsAppEmAndamento,
+    cancelamentoReguaSolicitado: cancelarReguaSolicitado,
+    categoriasInterrompidas: [...categoriasInterrompidasRegua],
+    filaResumo: reguaFilaResumo,
+    ultimaExecucaoRegua
+  });
+});
+
+// Interrompe uma execução em andamento da Régua de WhatsApp (tudo ou por categorias específicas)
+app.post('/api/regua/interromper', middlewareAutenticacaoAdmin, (req, res) => {
+  if (!reguaWhatsAppEmAndamento) {
+    return res.json({
+      sucesso: false,
+      emAndamento: false,
+      mensagem: 'Nenhuma execução da Régua está em andamento no momento.'
+    });
+  }
+  const { tudo = false, categorias = [] } = req.body || {};
+  const listaCat = Array.isArray(categorias) ? categorias.map((c) => String(c || '').trim()).filter(Boolean) : [];
+
+  if (tudo || listaCat.length === 0) {
+    cancelarReguaSolicitado = true;
+    console.log(`🛑 [RÉGUA WHATSAPP] Interrupção TOTAL solicitada pelo painel (${req.usuario?.nome || req.usuario?.login || 'Admin'}).`);
+    return res.json({
+      sucesso: true,
+      emAndamento: true,
+      cancelamentoSolicitado: true,
+      mensagem: 'Interrupção total solicitada! Os disparos serão encerrados antes do próximo envio.'
+    });
+  }
+
+  for (const c of listaCat) {
+    categoriasInterrompidasRegua.add(c);
+  }
+  console.log(`🛑 [RÉGUA WHATSAPP] Categorias interrompidas manualmente (${listaCat.join(', ')}) por ${req.usuario?.nome || req.usuario?.login || 'Admin'}.`);
+  return res.json({
+    sucesso: true,
+    emAndamento: true,
+    categoriasInterrompidas: [...categoriasInterrompidasRegua],
+    mensagem: `Disparos de [${listaCat.join(', ')}] serão pulados na fila atual.`
+  });
+});
 
 // Disparo manual imediato da Régua de WhatsApp pelo botão no painel
 app.post('/api/regua/executar', middlewareAutenticacaoAdmin, (req, res) => {
