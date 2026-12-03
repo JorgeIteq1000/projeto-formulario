@@ -260,12 +260,12 @@ export async function carregarSolicitacoes({ spreadsheetId }) {
           status: idxStatusForm !== -1 ? idxStatusForm : idxStatusFallback,
           telefone: headersSemAcento.findIndex(h => h.includes('TELEFONE') || h.includes('WHATSAPP') || h.includes('CELULAR')),
           dataNascimento: headersSemAcento.findIndex(h => h.includes('NASCIMENTO')),
-          rg: headersSemAcento.findIndex(h => h === 'RG' || h.startsWith('RG ') || h.includes('RG')),
+          rg: headersSemAcento.findIndex(h => h === 'RG' || h.startsWith('RG ') || h.startsWith('RG:') || h.endsWith(' RG')),
           naturalidade: headersSemAcento.findIndex(h => h.includes('NATURALIDADE') || h.includes('NACIONALIDADE')),
           cargaHoraria: headersSemAcento.findIndex(h => h.includes('CARGA')),
           protocolo: headersSemAcento.findIndex(h => h.includes('PROTOCOLO')),
           token: headersSemAcento.findIndex(h => h === 'TOKEN'),
-          link: headersSemAcento.findIndex(h => h === 'LINK' || h.includes('FORMULARIO')),
+          link: headersSemAcento.findIndex(h => h === 'LINK' || (h.includes('LINK') && h.includes('FORMULARIO'))),
           dataInsercao: headersSemAcento.findIndex(h => h.includes('INSERID') || h.includes('DATA INSER')),
           statusLyra: headersSemAcento.findIndex(h => h.includes('STATUS LYRA')),
           modificacaoStatus: headersSemAcento.findIndex(h => h.includes('MODIFICACAO DO STATUS')),
@@ -397,6 +397,8 @@ export async function registrarRespostaNoSheet({
     const colStatusLyraIdx = headersNorm.findIndex(h => h.includes('STATUS LYRA'));
     const colModStatusIdx = headersNorm.findIndex(h => h.includes('MODIFICACAO DO STATUS'));
     let colRespostaJsonIdx = headersNorm.findIndex(h => h === 'RESPOSTA_JSON' || h === 'RESPOSTA JSON');
+    const colContratoIdx = headersNorm.findIndex(h => h.includes('CONTRATO') || h.includes('MATRICULA'));
+    const colCursoIdx = headersNorm.findIndex(h => h === 'CURSO');
 
     if (colCpfIdx === -1) {
       return { atualizado: false, motivo: 'Coluna CPF não encontrada' };
@@ -462,10 +464,26 @@ export async function registrarRespostaNoSheet({
       });
     }
 
+    const periodosLista = Array.isArray(resposta?.periodosSugeridos) ? resposta.periodosSugeridos : [];
+    const contratosAlvo = new Set(
+      periodosLista.map((p) => String(p?.contrato || '').trim()).filter(Boolean)
+    );
+    const cursosAlvo = new Set(
+      periodosLista.map((p) => semAcento(p?.curso || '')).filter(Boolean)
+    );
+    const filtrarPorLote = contratosAlvo.size > 0 || cursosAlvo.size > 0;
+
     for (let i = 1; i < rows.length; i++) {
       const rowCpfDigits = (rows[i][colCpfIdx] || '').toString().replace(/\D/g, '');
       const rowCpf = rowCpfDigits ? rowCpfDigits.padStart(11, '0') : '';
       if (rowCpf && rowCpf === cpfBuscado && !linhaEhImpressaOuEncerrada(headersNorm, rows[i])) {
+        if (filtrarPorLote) {
+          const rowContrato = colContratoIdx !== -1 ? String(rows[i][colContratoIdx] || '').trim() : '';
+          const rowCurso = colCursoIdx !== -1 ? semAcento(rows[i][colCursoIdx] || '') : '';
+          const bateContrato = rowContrato && contratosAlvo.has(rowContrato);
+          const bateCurso = !rowContrato && rowCurso && cursosAlvo.has(rowCurso);
+          if (!bateContrato && !bateCurso) continue;
+        }
         const numLinha = i + 1;
         linhasAfetadas++;
 
@@ -703,7 +721,7 @@ export async function carregarSolicitacoesCanceladas({ spreadsheetId, sheetsOver
 
     const headers = rows[0].map(semAcento);
     const iToken = headers.findIndex((h) => h === 'TOKEN');
-    const iLink = headers.findIndex((h) => h === 'LINK' || h.includes('FORMULARIO'));
+    const iLink = headers.findIndex((h) => h === 'LINK' || (h.includes('LINK') && h.includes('FORMULARIO')));
     const iCpf = headers.findIndex((h) => h === 'CPF');
     const iNome = headers.findIndex((h) => h === 'NOME');
     const iDataCancel = headers.findIndex((h) => h.includes('DATA CANCELAMENTO'));
@@ -814,8 +832,9 @@ export async function gravarStatusWhatsAppNaPlanilha({ spreadsheetId, itens = []
       const info = porCpf.get(digitos);
       const statusFormLinha = colStatusFormFinalIdx !== -1 ? semAcento(rows[i][colStatusFormFinalIdx] || '') : '';
       const ehNotifEmitido = info.statusWhatsApp === 'EMITIDO_ENVIADO' && statusFormLinha === 'EMITIR';
-      if (!ehNotifEmitido && (linhaEhImpressaOuEncerrada(headersNorm, rows[i]) || statusFormLinha === 'EMITIR')) continue;
-      if (ehNotifEmitido && headersNorm.some((h) => h.includes('TIPO') && h.includes('CERT'))) {
+      const ehStatusExpirado = info.statusWhatsApp === 'EXPIRADO' && (statusFormLinha === 'CANCELADO' || statusFormLinha === 'CANCELADO_96H');
+      if (!ehNotifEmitido && !ehStatusExpirado && (linhaEhImpressaOuEncerrada(headersNorm, rows[i]) || statusFormLinha === 'EMITIR')) continue;
+      if ((ehNotifEmitido || ehStatusExpirado) && headersNorm.some((h) => h.includes('TIPO') && h.includes('CERT'))) {
         const idxTp = headersNorm.findIndex((h) => h.includes('TIPO') && h.includes('CERT'));
         if (idxTp !== -1 && semAcento(rows[i][idxTp] || '').includes('IMPRESSO')) continue;
       }
@@ -899,6 +918,10 @@ export async function atualizarStatusLyraNoSheet({
   cpf,
   statusLyra = 'Aprovado',
   dataModificacao = null,
+  contratos = [],
+  cursos = [],
+  contratosCancelados = [],
+  cursosCancelados = [],
   sheetsOverride = null
 }) {
   const sheets = sheetsOverride || inicializarGoogleAuth().sheets;
@@ -921,8 +944,16 @@ export async function atualizarStatusLyraNoSheet({
 
     const colStatusLyraIdx = headersNorm.findIndex((h) => h.includes('STATUS LYRA'));
     const colModStatusIdx = headersNorm.findIndex((h) => h.includes('MODIFICACAO DO STATUS'));
+    const colContratoIdx = headersNorm.findIndex((h) => h.includes('CONTRATO') || h.includes('MATRICULA'));
+    const colCursoIdx = headersNorm.findIndex((h) => h === 'CURSO');
     const cpfBuscado = String(cpf || '').replace(/\D/g, '').padStart(11, '0');
     const dataValor = dataModificacao || new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+
+    const setContratos = new Set((contratos || []).map((c) => String(c || '').trim()).filter(Boolean));
+    const setCursos = new Set((cursos || []).map((c) => semAcento(c || '')).filter(Boolean));
+    const setContratosCanc = new Set((contratosCancelados || []).map((c) => String(c || '').trim()).filter(Boolean));
+    const setCursosCanc = new Set((cursosCancelados || []).map((c) => semAcento(c || '')).filter(Boolean));
+    const filtrarPorLote = setContratos.size > 0 || setCursos.size > 0 || setContratosCanc.size > 0 || setCursosCanc.size > 0;
 
     const updates = [];
     let linhasAfetadas = 0;
@@ -933,13 +964,25 @@ export async function atualizarStatusLyraNoSheet({
       // Linhas de certificado Impresso (e as já canceladas/finalizadas) têm ciclo próprio: não sobrescrever
       if (linhaEhImpressaOuEncerrada(headersNorm, rows[i])) continue;
 
+      let statusLinha = statusLyra;
+      if (filtrarPorLote) {
+        const rowContrato = colContratoIdx !== -1 ? String(rows[i][colContratoIdx] || '').trim() : '';
+        const rowCurso = colCursoIdx !== -1 ? semAcento(rows[i][colCursoIdx] || '') : '';
+        const ehEmitida = (rowContrato && setContratos.has(rowContrato)) || (!rowContrato && rowCurso && setCursos.has(rowCurso));
+        const ehCanceladaFutura = (rowContrato && setContratosCanc.has(rowContrato)) || (!rowContrato && rowCurso && setCursosCanc.has(rowCurso));
+        if (!ehEmitida && !ehCanceladaFutura) continue;
+        if (ehCanceladaFutura && !ehEmitida) {
+          statusLinha = 'Cancelado';
+        }
+      }
+
       const numLinha = i + 1;
       linhasAfetadas++;
 
       if (colStatusLyraIdx !== -1) {
         updates.push({
           range: `'${nomeAba}'!${idxParaColunaA1(colStatusLyraIdx)}${numLinha}`,
-          values: [[statusLyra]]
+          values: [[statusLinha]]
         });
       }
       if (colModStatusIdx !== -1) {
@@ -1005,7 +1048,7 @@ export async function atualizarDadosCadastraisAlunoNoSheet(
 
     const colNomeIdx = headersNorm.findIndex((h) => h === 'NOME');
     const colTelIdx = headersNorm.findIndex((h) => h.includes('TELEFONE') || h.includes('WHATSAPP') || h.includes('CELULAR'));
-    const colRgIdx = headersNorm.findIndex((h) => h === 'RG' || h.startsWith('RG ') || h.includes('RG'));
+    const colRgIdx = headersNorm.findIndex((h) => h === 'RG' || h.startsWith('RG ') || h.startsWith('RG:') || h.endsWith(' RG'));
     const colNacIdx = headersNorm.findIndex((h) => h.includes('NATURALIDADE') || h.includes('NACIONALIDADE'));
     const colNascIdx = headersNorm.findIndex((h) => h.includes('NASCIMENTO'));
 

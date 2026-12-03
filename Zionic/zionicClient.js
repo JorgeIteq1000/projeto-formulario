@@ -300,7 +300,7 @@ export async function buscarContatoPorTelefone(telefone) {
   }
 
   const contatos = json.data || [];
-  return contatos.find(c => normalizarTelefoneZionic(c.phone) === telFormatado || normalizarTelefoneZionic(c.mobile_phone) === telFormatado) || contatos[0] || null;
+  return contatos.find(c => normalizarTelefoneZionic(c.phone) === telFormatado || normalizarTelefoneZionic(c.mobile_phone) === telFormatado) || null;
 }
 
 /**

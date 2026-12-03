@@ -124,9 +124,9 @@ export function converterDataParaIsoLyra(dataStr) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
     return `${s}T03:00:00.000Z`;
   }
-  const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+  const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
   if (br) {
-    return `${br[3]}-${br[2]}-${br[1]}T03:00:00.000Z`;
+    return `${br[3]}-${br[2].padStart(2, '0')}-${br[1].padStart(2, '0')}T03:00:00.000Z`;
   }
   const dt = new Date(s);
   return Number.isNaN(dt.getTime()) ? null : dt.toISOString();
@@ -270,7 +270,7 @@ export async function buscarSolicitacoesPendentesLyra({ searchTerm = '', limit =
   return Array.isArray(json?.data) ? json.data : [];
 }
 
-export function selecionarSolicitacaoCorrespondente(lista, { solicitationId, cpf, curso, contrato } = {}) {
+export function selecionarSolicitacaoCorrespondente(lista, { solicitationId, cpf, curso, contrato, tipo = 'digital' } = {}) {
   if (!Array.isArray(lista) || lista.length === 0) return null;
 
   if (ehIdValido(solicitationId)) {
@@ -281,8 +281,13 @@ export function selecionarSolicitacaoCorrespondente(lista, { solicitationId, cpf
   const cpfAlvo = limparCpf(cpf);
   const cursoAlvo = normalizarTexto(curso);
   const contratoAlvo = String(contrato || '').trim();
+  const tipoAlvo = tipo ? String(tipo).trim().toLowerCase() : null;
 
-  const pendentes = lista.filter((item) => !item?.status || item.status === 'waiting_approval');
+  const pendentes = lista.filter((item) => {
+    if (item?.status && item.status !== 'waiting_approval') return false;
+    if (tipoAlvo && item?.type && String(item.type).trim().toLowerCase() !== tipoAlvo) return false;
+    return true;
+  });
   const candidatosCpf = cpfAlvo
     ? pendentes.filter((item) => limparCpf(item?.dataStudent?.cpf) === cpfAlvo)
     : pendentes;
@@ -290,17 +295,16 @@ export function selecionarSolicitacaoCorrespondente(lista, { solicitationId, cpf
   if (candidatosCpf.length === 0) return null;
 
   if (ehIdValido(contratoAlvo)) {
-    const porContrato = candidatosCpf.find((item) => String(item?._enrolmentId || '').trim() === contratoAlvo);
+    const porContrato = candidatosCpf.find((item) => {
+      const enrId = String(item?._enrolmentId || item?.enrolment?.[0]?._id || '').trim();
+      return enrId === contratoAlvo;
+    });
     if (porContrato) return porContrato;
   }
 
   if (cursoAlvo) {
     const porCursoExato = candidatosCpf.find((item) => normalizarTexto(item?.dataCourse?.course) === cursoAlvo);
     if (porCursoExato) return porCursoExato;
-  }
-
-  if (candidatosCpf.length === 1) {
-    return candidatosCpf[0];
   }
 
   return null;

@@ -316,7 +316,7 @@ export async function executarReguaWhatsApp({
     const dataUltimoPlanilha = itens.map((i) => i.dataUltimoWhatsApp).find(Boolean) || '';
     const totalLembretesPlanilha = itens.reduce((max, i) => Math.max(max, i.totalLembretesWhatsApp || 0), 0);
 
-    const hist = historico[cpf] || {};
+    const hist = historico[token] || {};
     const statusAtual = statusPlanilha || hist.statusEtapa || '';
     const dataUltimoEnvio = parseDataHoraFlexivel(dataUltimoPlanilha) || parseDataHoraFlexivel(hist.dataEnvio);
     const horasDesdeUltimoEnvio = dataUltimoEnvio ? (agora.getTime() - dataUltimoEnvio.getTime()) / (1000 * 3600) : null;
@@ -332,9 +332,10 @@ export async function executarReguaWhatsApp({
     //    - Cancelamento Manual no Lyra: silencia completamente (não envia nada até abrir nova solicitação).
     //    - Expiração 96h: se já recebeu contato antes e ainda não recebeu o aviso EXPIRADO, dispara o aviso final.
     if (jaCanceladoPlanilha) {
-      const canceladoManual = itens.some((i) =>
-        String(i.statusOriginal || '').trim().toUpperCase().includes('CANCELADO MANUAL')
-      );
+      const canceladoManual = itens.some((i) => {
+        const stNorm = String(i.statusOriginal || '').trim().toUpperCase();
+        return stNorm.includes('CANCELADO MANUAL') || stNorm.includes('CANCELADO_MANUAL');
+      });
       if (canceladoManual) {
         relatorio.jaEmitidos++;
         relatorio.detalhes.push({ cpf, nome, acao: 'IGNORADO_CANCELADO_MANUAL' });
@@ -452,8 +453,9 @@ export async function executarReguaWhatsApp({
           const agoraISO = new Date().toISOString();
           const agoraFormatado = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
-          // Salva histórico local
-          historico[item.cpf] = {
+          // Salva histórico local indexado pelo token do lote (não contamina futuros pedidos do mesmo CPF)
+          historico[item.token] = {
+            cpf: item.cpf,
             nome: item.nome,
             telefone: item.telefone,
             statusEtapa: item.proximoStatus,

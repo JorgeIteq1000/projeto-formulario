@@ -30,21 +30,23 @@ export async function criarCardAlunoSPA({
   const temObservacao = typeof observacao === 'string' && observacao.trim().length > 0;
   const temRevisaoEfetiva = temCustomizacao || temObservacao;
 
-  let textoRevisao = null;
+  const partesRevisao = [];
   if (typeof resumoCustomizacao === 'string' && resumoCustomizacao.trim().length > 0) {
-    textoRevisao = resumoCustomizacao.trim();
-  } else if (temObservacao) {
-    textoRevisao = observacao.trim();
+    partesRevisao.push(resumoCustomizacao.trim());
   } else if (temCustomizacao && Array.isArray(cursos)) {
     const naoAceitos = cursos.filter(c => c && (c.aceite === 'Não Aceito' || c.customizado === true));
     if (naoAceitos.length > 0) {
-      textoRevisao = naoAceitos.map(c => {
-        const ini = c.dataInicioCustomizadaFormatada || c.dataInicioFormatada || c.dataInicioCustomizada || c.dataInicio || '';
-        const fim = c.dataFimCustomizadaFormatada || c.dataFimFormatada || c.dataFimCustomizada || c.dataFim || '';
+      partesRevisao.push(naoAceitos.map(c => {
+        const ini = c.dataInicioCustomizadaFormatada || c.dataInicioCustomizada || c.dataInicioFormatada || c.dataInicio || '';
+        const fim = c.dataFimCustomizadaFormatada || c.dataFimCustomizada || c.dataFimFormatada || c.dataFim || '';
         return `• ${c.curso}: Início solicitado ${ini} a ${fim}`;
-      }).join('\n');
+      }).join('\n'));
     }
   }
+  if (temObservacao) {
+    partesRevisao.push(observacao.trim());
+  }
+  const textoRevisao = partesRevisao.length > 0 ? partesRevisao.join('\n\n') : null;
 
   // Se houver revisão (cursos customizados) ou observação do aluno, direciona para PREPARATION
   // Caso contrário, vai diretamente para a etapa padrão (CLIENT)

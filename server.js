@@ -463,7 +463,11 @@ async function processarFilaEmissaoAutomatica() {
                 spreadsheetId: GOOGLE_SHEET_ID,
                 cpf: link.cpf,
                 statusLyra: 'Aprovado',
-                dataModificacao: agoraFormatado
+                dataModificacao: agoraFormatado,
+                contratos: cursosParaCertificar.map((c) => c.contrato).filter(Boolean),
+                cursos: cursosParaCertificar.map((c) => c.curso).filter(Boolean),
+                contratosCancelados: cursosParaCancelar.map((c) => c.contrato).filter(Boolean),
+                cursosCancelados: cursosParaCancelar.map((c) => c.curso).filter(Boolean)
               });
             } catch (err) {
               console.warn(`⚠️  Erro ao atualizar colunas V/W após emissão agendada (${link.nome}): ${err.message}`);
@@ -1433,10 +1437,10 @@ app.post('/api/lyra/cancelar-expirados', async (req, res) => {
   const resultados = [];
   for (let i = 0; i < itens.length; i += 1) {
     const item = itens[i] || {};
-    const cpfItem = String(item.cpf || '').replace(/\D/g, '');
-    const jaRespondido = cpfItem
+    const cpfItem = normalizarCpf(item.cpf);
+    const jaRespondido = cpfItem && cpfItem !== '00000000000'
       ? [...links.values()].some(
-          (l) => String(l.cpf || '').replace(/\D/g, '') === cpfItem && (respostas.has(l.token) || enviosEmAndamento.has(l.token)),
+          (l) => normalizarCpf(l.cpf) === cpfItem && (respostas.has(l.token) || enviosEmAndamento.has(l.token)),
         )
       : false;
 
@@ -1661,7 +1665,11 @@ app.post('/api/solicitacoes/:token/emitir', middlewareAutenticacaoAdmin, async (
           spreadsheetId: GOOGLE_SHEET_ID,
           cpf: link.cpf,
           statusLyra: 'Aprovado',
-          dataModificacao: agoraFormatado
+          dataModificacao: agoraFormatado,
+          contratos: cursosParaCertificar.map((c) => c.contrato).filter(Boolean),
+          cursos: cursosParaCertificar.map((c) => c.curso).filter(Boolean),
+          contratosCancelados: cursosParaCancelar.map((c) => c.contrato).filter(Boolean),
+          cursosCancelados: cursosParaCancelar.map((c) => c.curso).filter(Boolean)
         });
       } catch (err) {
         console.warn(`⚠️  Não foi possível atualizar colunas V/W no Google Sheets após emissão manual: ${err.message}`);
@@ -1785,7 +1793,7 @@ app.post('/api/notificacoes/whatsapp', middlewareAutenticacaoAdmin, async (req, 
     if (GOOGLE_SHEET_ID && !SHEET_SOMENTE_LEITURA) {
       gravarStatusWhatsAppNaPlanilha({
         spreadsheetId: GOOGLE_SHEET_ID,
-        atualizacoes: [{
+        itens: [{
           cpf: link.cpf,
           statusWhatsApp: link.statusWhatsApp,
           dataUltimoWhatsApp: agoraStr,

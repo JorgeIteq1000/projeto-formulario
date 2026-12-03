@@ -104,17 +104,29 @@ test('Interruptor de Certificação Automática: controla emissão automática v
         const qs = rotaLimpa.split('?')[1] || '';
         const params = new URLSearchParams(qs);
         const searchTerm = params.get('searchTerm') || '';
-        res.end(JSON.stringify({
-          code: 200,
-          data: [
-            {
-              _id: '6af86d4310b9458d40c032d1',
-              status: 'waiting_approval',
-              dataStudent: { name: 'Aluno Mock', cpf: searchTerm.replace(/\D/g, '') },
-              dataCourse: { course: '' }
-            }
-          ]
-        }));
+        const cpfLimpo = searchTerm.replace(/\D/g, '').padStart(11, '0');
+        const rawPath = path.resolve(process.cwd(), 'src', 'data', 'solicitacoesRaw.json');
+        const rawLista = fs.existsSync(rawPath) ? JSON.parse(fs.readFileSync(rawPath, 'utf8')) : [];
+        const doCpf = rawLista.filter((r) => String(r.cpf || '').replace(/\D/g, '').padStart(11, '0') === cpfLimpo);
+        const items = [
+          ...doCpf.map((r, idx) => ({
+            _id: `6af86d4310b9458d40c032d${idx}`,
+            status: 'waiting_approval',
+            type: 'digital',
+            _enrolmentId: r.contrato || '',
+            dataStudent: { name: r.nome || 'Aluno Mock', cpf: cpfLimpo },
+            dataCourse: { course: r.curso || '' }
+          })),
+          {
+            _id: '6af86d4310b9458d40c032df',
+            status: 'waiting_approval',
+            type: 'digital',
+            _enrolmentId: 'CTR-FUTURO',
+            dataStudent: { name: 'Aluno Mock', cpf: cpfLimpo },
+            dataCourse: { course: 'Curso Futuro Cancelado' }
+          }
+        ];
+        res.end(JSON.stringify({ code: 200, data: items }));
         return;
       }
 
