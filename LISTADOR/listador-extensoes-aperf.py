@@ -34,7 +34,7 @@ URL_LOGIN_ESTATICA = "https://api-gateway.faculdadeesp.com.br/U2FsdGVkX18tJxVXlI
 
 # Credenciais e Planilha Fixas para Automação (suporte a variáveis de ambiente para nuvem / GitHub Actions)
 EMAIL_ACESSO = os.environ.get("LYRA_EMAIL") or os.environ.get("EMAIL_ACESSO") or "automacoes@iteqescolas.com.br"
-SENHA_ACESSO = os.environ.get("LYRA_PASSWORD") or os.environ.get("SENHA_ACESSO") or "55434501098"
+SENHA_ACESSO = os.environ.get("LYRA_PASSWORD") or os.environ.get("SENHA_ACESSO") or "Iteqescolas@2026"
 ABA_PLANILHA = os.environ.get("GOOGLE_SHEET_TAB") or "Extensões e Aperfeiçoamentos"
 DATA_CORTE_SOLICITACOES = os.environ.get("DATA_CORTE_SOLICITACOES", "2026-11-24").strip()
 
